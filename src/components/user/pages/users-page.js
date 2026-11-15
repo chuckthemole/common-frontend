@@ -21,7 +21,9 @@ import {
     RumpusModal,
     Tooltip,
     TruncatedCell,
-    useRumpusModal
+    useRumpusModal,
+    useToast,
+    ConfirmModal,
 } from "../../ui";
 import { CHIP_COLOR_CONFIG } from "./chip-color.config";
 import UserProfileEditor from "./user-profile-editor";
@@ -85,6 +87,8 @@ export default function UsersPage() {
     }));
 
     const { activeModal, openModal, closeModal } = useRumpusModal();
+    const toast = useToast();
+    const [selectedRoleToRevoke, setSelectedRoleToRevoke] = useState(null);
     const userProfileEditorModalId = "user-profile-editor-modal";
     const userProfileEditorModalIsOpen = activeModal === userProfileEditorModalId;
     const [selectedUserId, setSelectedUserId] = useState('');
@@ -133,76 +137,166 @@ export default function UsersPage() {
          */
     };
 
-    const handleAddRoleToUser = (userId, role) => {
-        logger.debug(
-            "[UsersPage] add role to user clicked",
-            {
+    const handleAddRoleToUser = async (userId, role) => {
+        logger.debug("[UsersPage] add role to user clicked", {
+            userId,
+            role,
+        });
+
+        try {
+            const result = await grantRole({
+                targetUserId: userId,
+                authority: role,
+                expiresAt: null,
+            });
+
+            logger.info("[UsersPage] role added successfully", {
                 userId,
                 role,
-                authority: role,
-            }
-        );
-
-        grantRole({
-            targetUserId: userId,
-            authority: role,
-            expiresAt: null,
-        })
-            .then((result) => {
-                logger.debug(
-                    "[UsersPage] role added successfully",
-                    {
-                        userId,
-                        role,
-                        result,
-                    }
-                );
-            })
-            .catch((error) => {
-                logger.error(
-                    "[UsersPage] failed to add role",
-                    {
-                        userId,
-                        role,
-                        error,
-                    }
-                );
+                result,
             });
+
+            toast.success(
+                `Role ${role} added successfully.`,
+                {
+                    position: "bottom-center",
+                    width: "full",
+                }
+            );
+
+            // Refresh the user list so the displayed roles are up to date.
+            try {
+                await refreshUsers();
+            } catch (refreshError) {
+                logger.error(
+                    "[UsersPage] role added, but failed to refresh users",
+                    { userId, role, error: refreshError }
+                );
+
+                toast.error(
+                    "Role was added, but the user list could not be refreshed.",
+                    {
+                        position: "bottom-center",
+                        width: "full",
+                    }
+                );
+            }
+
+        } catch (error) {
+            logger.error("[UsersPage] failed to add role", {
+                userId,
+                role,
+                error,
+            });
+
+            toast.error(
+                error.response?.data?.message ||
+                error.message ||
+                "Failed to add role.",
+                {
+                    position: "bottom-center",
+                    width: "full",
+                }
+            );
+        }
     };
 
-    const handleRemoveRoleFromUser = (userId, role) => {
-        logger.debug(
-            "[UsersPage] remove role from user clicked",
-            {
+    const handleRemoveRoleFromUserModal = (userId, role, username) => {
+        // ChipInput may return either a string or an option object.
+        const authority =
+            typeof role === "string"
+                ? role
+                : role?.value ?? role?.label;
+
+        if (!userId || !authority) {
+            logger.warn("[UsersPage] Cannot open revoke modal: missing user ID or role", {
                 userId,
                 role,
-            }
-        );
-
-        revokeRole({
-            targetUserId: userId,
-            authority: role,
-        })
-            .then((result) => {
-                logger.debug(
-                    "[UsersPage] role revoked successfully",
-                    {
-                        userId,
-                        role,
-                        result,
-                    }
-                );
-            })
-            .catch((error) => {
-                logger.error(
-                    "[UsersPage] failed to revoke role",
-                    {
-                        userId,
-                        role,
-                        error,
-                    }
-                );
             });
+            return;
+        }
+
+        logger.debug("[UsersPage] Opening role revocation confirmation", {
+            userId,
+            authority,
+            username,
+        });
+
+        setSelectedRoleToRevoke({
+            userId,
+            role: authority,
+            username,
+        });
+
+        openModal("revokeRoleModal");
+    };
+
+    const handleRemoveRoleFromUser = async (userId, role) => {
+        logger.debug("[UsersPage] remove role from user clicked", {
+            userId,
+            role,
+        });
+
+        try {
+            const result = await revokeRole({
+                targetUserId: userId,
+                authority: role,
+            });
+
+            logger.info("[UsersPage] role revoked successfully", {
+                userId,
+                role,
+                result,
+            });
+
+            toast.success(
+                `Role ${role} removed successfully.`,
+                {
+                    position: "bottom-center",
+                    width: "full",
+                }
+            );
+
+            // Refresh the user list so the displayed roles are up to date.
+            try {
+                await refreshUsers();
+            } catch (refreshError) {
+                logger.error(
+                    "[UsersPage] role revoked, but failed to refresh users",
+                    { userId, role, error: refreshError }
+                );
+
+                toast.error(
+                    "Role was removed, but the user list could not be refreshed.",
+                    {
+                        position: "bottom-center",
+                        width: "full",
+                    }
+                );
+            }
+
+        } catch (error) {
+            logger.error("[UsersPage] failed to revoke role", {
+                userId,
+                role,
+                error,
+            });
+
+            toast.error(
+                error.response?.data?.message ||
+                error.message ||
+                "Failed to remove role.",
+                {
+                    position: "bottom-center",
+                    width: "full",
+                }
+            );
+        }
+    };
+
+    const handleCancelRoleRevocation = () => {
+        closeModal("revokeRoleModal");
+        setSelectedRoleToRevoke(null);
     };
 
     /**
@@ -339,7 +433,10 @@ export default function UsersPage() {
                                                         handleAddRoleToUser(user.id, role);
                                                     }}
                                                     onRemove={(role) => {
-                                                        handleRemoveRoleFromUser(user.id, role.value);
+                                                        // handleRemoveRoleFromUser(user.id, role.value);
+                                                        // openModal("revokeRoleModal");
+                                                        handleRemoveRoleFromUserModal(user.id, role, user.username);
+
                                                     }}
                                                 />
                                             ) : (
@@ -630,6 +727,30 @@ export default function UsersPage() {
                 }
 
             </RumpusModal>
+
+            {/* -----------------------------------------------------------------
+                REVOKE ROLE CONFIRMATION
+            ------------------------------------------------------------------ */}
+
+            <ConfirmModal
+                modalId="revokeRoleModal"
+                title="Revoke User Role?"
+                message={
+                    selectedRoleToRevoke
+                        ? `Are you sure you want to revoke the ${selectedRoleToRevoke?.role} role from this ${selectedRoleToRevoke?.username}?`
+                        : "Are you sure you want to revoke this user role?"
+                }
+                confirmText="Revoke Role"
+                cancelText="Cancel"
+                danger
+                onConfirm={() =>
+                    handleRemoveRoleFromUser(
+                        selectedRoleToRevoke?.userId,
+                        selectedRoleToRevoke?.role
+                    )
+                }
+                onCancel={handleCancelRoleRevocation}
+            />
 
         </>
     );
