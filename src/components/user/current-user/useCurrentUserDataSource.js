@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import logger, { useScopedLogger } from "../../../logger";
-import { ApiPersistence } from "../../../persistence";
+import { ApiResourcePersistence } from '../../../persistence';
 import { useAuth } from "../../auth";
 
 /**
@@ -10,7 +10,7 @@ import { useAuth } from "../../auth";
  *
  * Design:
  * - Treats user as a singleton resource (no key required)
- * - Uses ApiPersistence as the abstraction layer
+ * - Uses ApiResourcePersistence as the abstraction layer
  * - Allows endpoint injection for flexibility
  */
 export default function useCurrentUserDataSource({
@@ -31,12 +31,14 @@ export default function useCurrentUserDataSource({
      * Persistence layer
      */
     const userStore = useMemo(() => {
-        return ApiPersistence({
-            get: endpoints.get,
+        return ApiResourcePersistence({
+            create: endpoints.get,
+            getAll: endpoints.get,
+            getById: endpoints.get,
             update: endpoints.update,
-            delete: endpoints.delete,
+            remove: endpoints.delete,
         });
-    }, [endpoints]);
+    }, [endpoints.get, endpoints.update, endpoints.delete]);
 
     /**
      * State
@@ -59,13 +61,14 @@ export default function useCurrentUserDataSource({
         try {
             if (!isAuthenticated) {
                 setUser(null);
+                hasLoadedRef.current = false;
                 return null;
             }
 
             setLoading(true);
             setError(null);
 
-            const data = await userStore.customGet(endpoints.get);
+            const data = await userStore.getById(null);
 
             setUser(data);
 
@@ -94,17 +97,18 @@ export default function useCurrentUserDataSource({
             setError(null);
 
             try {
-                // NOTE: ApiPersistence.updateItem does NOT return data
-                await userStore.updateItem(null, updates);
+                const updatedUser = await userStore.update(undefined, updates);
 
-                // optimistic merge (safe fallback)
-                setUser((prev) => ({ ...prev, ...updates }));
+                if (updatedUser === null) {
+                    return null;
+                }
 
-                SCOPED_LOGGER.debug("updated", updates);
+                setUser(updatedUser);
+                SCOPED_LOGGER.debug("[useCurrentUserDataSource] updated", updatedUser);
 
-                return updates;
+                return updatedUser;
             } catch (err) {
-                SCOPED_LOGGER.error("update failed", err);
+                SCOPED_LOGGER.error("[useCurrentUserDataSource] update failed", err);
                 setError("Failed to update user");
                 return null;
             } finally {
@@ -124,12 +128,16 @@ export default function useCurrentUserDataSource({
         setError(null);
 
         try {
-            await userStore.removeItem(null);
-            setUser(null);
+            const deleted = await userStore.remove();
+
+            if (deleted) {
+                setUser(null);
+                hasLoadedRef.current = false;
+            }
 
             SCOPED_LOGGER.warn("deleted");
 
-            return true;
+            return deleted;
         } catch (err) {
             SCOPED_LOGGER.error("delete failed", err);
             setError("Failed to delete user");
@@ -149,6 +157,12 @@ export default function useCurrentUserDataSource({
     }, [autoFetch, fetchUser]);
 
     useEffect(() => {
+        if (!isAuthenticated) {
+            setUser(null);
+            setError(null);
+            hasLoadedRef.current = false;
+        }
+
         SCOPED_LOGGER.debug("isAuthenticated changed:", isAuthenticated);
     }, [isAuthenticated]);
 

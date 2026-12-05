@@ -32,7 +32,7 @@ export const createEventStore = (persistence) => {
             try {
                 const enrichedEvent = {
                     ...event,
-                    id: Date.now(),
+                    id: crypto.randomUUID(),
                     timestamp: new Date().toISOString(),
                 };
 

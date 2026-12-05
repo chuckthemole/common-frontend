@@ -13,7 +13,13 @@ import {
     sortRows
 } from "../../../utils";
 import { SingleSelector, ToggleSwitch } from "../../dashboard-elements";
-import { EventLoggerRetentionModal, eventRegistryManager, getEventStore } from "../../event-logger";
+import {
+    EventLoggerRetentionModal,
+    eventRegistryManager,
+    getEventStoreLocalStorage,
+    flattenEvent,
+    isHomogeneousMetadata
+} from "../../event-logger";
 import {
     ConfirmModal,
     PortalContainer,
@@ -21,8 +27,6 @@ import {
     useRumpusModal,
     useToast
 } from "../../ui";
-
-import { flattenEvent, isHomogeneousMetadata } from "../../event-logger";
 import { useSort } from "../../hooks/use-sort";
 
 export const EventViewMode = Object.freeze({
@@ -47,7 +51,7 @@ export default function EventDashboard({
 }) {
     const SCOPED_LOGGER = useScopedLogger("EventDashboard", logger);
     const { openModal } = useRumpusModal();
-    const eventStore = getEventStore(LocalPersistence);
+    const eventStore = getEventStoreLocalStorage(LocalPersistence);
     const [events, setEvents] = useState([]);
     const [selectedEntity, setSelectedEntity] = useState("ALL");
     const [viewMode, setViewMode] = useState(initialViewMode);

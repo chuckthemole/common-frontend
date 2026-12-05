@@ -2,8 +2,6 @@ import logger from "../../logger";
 import { EventRegistry } from "./event-registry";
 
 /**
- * EventRegistryManager
- * -----------------------------------------------------------------------------
  * Central source of truth for all event definitions.
  *
  * Supports:

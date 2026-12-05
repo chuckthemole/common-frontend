@@ -1,7 +1,11 @@
 import React from "react";
 import { AuthProvider } from "../auth";
 import { CurrentUserProvider } from "../user";
-import { EventLoggerProvider, RetentionProvider } from "../event-logger";
+import {
+    EventLoggerProvider,
+    RetentionProvider,
+    getEventStoreLocalStorage
+} from "../event-logger";
 import {
     LayoutSettingsProvider,
     ColorSettingsProvider,
@@ -121,18 +125,35 @@ export const PROVIDER_REGISTRY = {
     ],
 
     user: [
-        ({ children }) => (
-            <CurrentUserProvider>{children}</CurrentUserProvider>
-        ),
+        ({ children, config }) => {
+            const userConfig = config.user || {};
+            const currentUserConfig = userConfig.current_user || {};
+            return (
+                <CurrentUserProvider
+                    endpoints={currentUserConfig.endpoints || {}}
+                >
+                    {children}
+                </CurrentUserProvider>
+            );
+        },
     ],
 
     logger: [
-        ({ children }) => (
-            <EventLoggerProvider>
-                <RetentionProvider>
-                    {children}
-                </RetentionProvider>
-            </EventLoggerProvider>
-        ),
+        ({ children, config }) => {
+            const loggerConfig = config.logger || {};
+            const eventLoggerConfig = loggerConfig.event_logger || {};
+            const endpoints = eventLoggerConfig.endpoints || {};
+            const eventStore = getEventStoreLocalStorage(LocalPersistence);
+            return (
+                <EventLoggerProvider
+                    endpoints={endpoints}
+                    eventStore={eventStore}
+                >
+                    <RetentionProvider>
+                        {children}
+                    </RetentionProvider>
+                </EventLoggerProvider>
+            )
+        },
     ],
 };

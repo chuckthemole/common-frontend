@@ -14,8 +14,6 @@ import {
 import logger from "../../../logger";
 import {
     LocalPersistence,
-    MemoryPersistence,
-    ApiPersistence,
 } from "../../../persistence/persistence";
 
 /**

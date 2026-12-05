@@ -21,7 +21,7 @@ import {
 import { usePageSections } from "./use-page-sections";
 import { debugImports } from "../../../utils";
 import { useProfile } from "./profile/useProfile";
-import { useEventLogger } from "../../event-logger/useEventLogger";
+import { useEventLogger } from '../../event-logger';
 import useCurrentUser from "../../user/current-user/useCurrentUser";
 import { useUsers } from "../../user/useUsers";
 

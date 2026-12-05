@@ -1,10 +1,10 @@
 import { eventRegistryManager } from "./event-registry-manager";
 import { createScopedLogger } from "../../logger";
 
-const SCOPED_LOGGER = createScopedLogger("EventLogger");
+const SCOPED_LOGGER = createScopedLogger("EventLoggerService");
 
 /**
- * EventLogger
+ * EventLoggerService
  * -----------------------------------------------------------------------------
  * A lightweight, singleton-based event logging system.
  *
@@ -20,16 +20,9 @@ const SCOPED_LOGGER = createScopedLogger("EventLogger");
  *  - Allows per-call transport overrides via options.transport
  *  - Uses grouped logging for better developer experience in debugging
  */
-class EventLogger {
-    constructor() {
-        // Enforce singleton pattern: reuse existing instance if already created
-        if (EventLogger.instance) {
-            SCOPED_LOGGER.debug("Returning existing instance");
-            return EventLogger.instance;
-        }
-
+export class EventLoggerService {
+    constructor({ transport = null, context = {} } = {}) {
         SCOPED_LOGGER.debug("Creating new instance");
-
         /**
          * transport: Function | null
          * ---------------------------------------------------------------------
@@ -41,11 +34,9 @@ class EventLogger {
          *
          * If not set, logger will fallback to console/debug logging.
          */
-        this.transport = null;
+        this.transport = transport;
 
-        this.context = {};
-
-        EventLogger.instance = this;
+        this.context = context;
     }
 
     /**
@@ -144,10 +135,15 @@ class EventLogger {
 
                 // Note: transport may be async, but we intentionally do not await
                 // to avoid blocking UI or caller execution
-                transport(payload);
+                // transport(payload);
+
+                Promise.resolve(transport(payload))
+                    .catch((err) => {
+                        SCOPED_LOGGER.error("Transport failed", err);
+                    });
             } else {
                 SCOPED_LOGGER.debug("No transport found → fallback logger");
-                SCOPED_LOGGER.debug("[EventLogger]", payload);
+                SCOPED_LOGGER.debug("[EventLoggerService]", payload);
             }
         } catch (err) {
             /**
@@ -161,14 +157,3 @@ class EventLogger {
         }
     }
 }
-
-/**
- * Singleton Export
- * -----------------------------------------------------------------------------
- * Ensures a single shared instance across the entire application.
- *
- * Usage:
- *   import { eventLogger } from "...";
- *   eventLogger.log("user.created", { metadata: {...} });
- */
-export const eventLogger = new EventLogger();

@@ -1,4 +1,4 @@
-import { createEventStore } from "./event-store";
+import { createEventStore } from "./create-local-storage-event-store";
 import logger from "../../logger";
 
 let _eventStoreInstance = null;
@@ -12,7 +12,7 @@ let _eventStoreInstance = null;
  *  - only one instance per app runtime
  *  - consistent persistence layer usage
  */
-export const getEventStore = (persistence) => {
+export const getEventStoreLocalStorage = (persistence) => {
     if (!_eventStoreInstance) {
         if (!persistence) {
             throw new Error("[EventStore] persistence is required for initialization");

@@ -18,7 +18,7 @@ import {
     isLongValue,
     isColor
 } from "../../utils";
-import { useEventLogger } from "../event-logger/useEventLogger";
+import { useEventLogger } from '../event-logger';
 
 /* ============================================================
    Constants

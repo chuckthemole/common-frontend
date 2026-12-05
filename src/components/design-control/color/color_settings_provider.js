@@ -5,8 +5,6 @@ import { predefinedColorLayouts } from "./predefined_color_layouts";
 import logger from "../../../logger";
 import {
     LocalPersistence,
-    MemoryPersistence,
-    ApiPersistence,
 } from "../../../persistence/persistence";
 import { toKebabCase } from "../../../utils";
 import { COLOR_TOKENS } from "../../../constants/color-tokens";

@@ -6,7 +6,27 @@ import { getApi } from "../../../api/client/api";
 
 const ROLE_ADMIN = "ROLE_ADMIN";
 
-export default function CurrentUserProvider({ children }) {
+/**
+ * All endpoints are required.
+ *
+ * Example:
+ *
+ * const endpoints = {
+ *   get: '/api/current_user/',
+ * };
+ */
+const DEFAULT_ENDPOINTS = Object.freeze({
+    get: null
+});
+
+export default function CurrentUserProvider({
+    children,
+
+    /**
+     * Required API endpoint configuration.
+     */
+    endpoints = DEFAULT_ENDPOINTS,
+}) {
     const SCOPED_LOGGER = useScopedLogger("CurrentUserProvider", logger);
 
     const [userAuthorities, setUserAuthorities] = useState([]);
@@ -19,9 +39,7 @@ export default function CurrentUserProvider({ children }) {
         // refetch, todo
     } = useUser({
         autoFetch: true,
-        endpoints: {
-            get: "/api/current_user", // TODO: hardcoded
-        },
+        endpoints: endpoints,
         // TODO:
         // cache: { enabled: true, ttl: 5 * 60 * 1000 }
     });

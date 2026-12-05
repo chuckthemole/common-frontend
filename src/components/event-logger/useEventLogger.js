@@ -1,9 +1,16 @@
-import { eventLogger } from "./event-logger";
+import { useContext } from "react";
 
-export function useEventLogger() {
-    const logEvent = (event, metadata = {}) => {
-        eventLogger.log(event, { metadata });
-    };
+import { EventLoggerContext } from "./event-logger-context";
 
-    return { logEvent };
+export default function useEventLogger() {
+
+    const context = useContext(EventLoggerContext);
+
+    if (!context) {
+        throw new Error(
+            "useEventLogger must be used within an EventLoggerProvider"
+        );
+    }
+
+    return context;
 }

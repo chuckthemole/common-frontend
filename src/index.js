@@ -35,7 +35,6 @@ export * from './components/auth';
 export * from './components/app';
 export * from './components/issue-tracker';
 export * from './utils';
-
 export * from './persistence';
 
 export { default as api } from './api/client/api';
@@ -52,8 +51,6 @@ export { default as LOGGER } from './logger';
 export { getLoggingEnv } from './logger';
 export { setLoggingEnv } from './logger';
 export { useScopedLogger } from './logger';
-
-export { LocalPersistence, MemoryPersistence, ApiPersistence } from './persistence/persistence';
 
 export * from './utils/component_debugger';
 
