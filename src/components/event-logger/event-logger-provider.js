@@ -1,10 +1,11 @@
 
-import React, { useMemo, useCallback } from "react";
+import React, { useMemo, useCallback, useEffect } from "react";
 
 import logger from "../../logger";
 import { EventLoggerContext } from "./event-logger-context";
 import { EventLoggerService } from "./event-logger-service";
 import { EventLoggerApiService } from "./event-logger-api-service";
+import { useCurrentUser } from '../user/current-user';
 
 const PREFIX = "[EventLoggerProvider]";
 
@@ -233,6 +234,8 @@ export function EventLoggerProvider({
     eventStore = null
 }) {
 
+    const { user: currentUser, isAuthenticated } = useCurrentUser();
+
     // =========================================================================
     // Services
     // =========================================================================
@@ -269,12 +272,28 @@ export function EventLoggerProvider({
 
         logger.debug(`${PREFIX} Initializing EventLoggerService`);
 
+        if (currentUser) {
+
+            const userContext = {
+                userId: currentUser?.id,
+                username: currentUser?.username,
+                isAuthenticated: isAuthenticated
+            };
+            logger.debug(`${PREFIX} Adding current user to event context`, userContext);
+
+            return new EventLoggerService({
+                transport,
+                context: { ...context, ...userContext }
+            });
+        }
+
+
         return new EventLoggerService({
             transport,
             context
         });
 
-    }, [transport, context]);
+    }, [transport, context, currentUser]);
 
 
     /**
