@@ -22,7 +22,7 @@ export const EventRegistry = {
     },
     "personal_profile_page.saved": {
         entity: "Personal Page",
-        action: "saved",
+        action: "save",
     },
     "personal_profile_page.deleted": {
         entity: "Personal Page",

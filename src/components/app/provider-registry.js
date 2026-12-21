@@ -147,7 +147,6 @@ export const PROVIDER_REGISTRY = {
             return (
                 <EventLoggerProvider
                     endpoints={endpoints}
-                    eventStore={eventStore}
                 >
                     <RetentionProvider>
                         {children}

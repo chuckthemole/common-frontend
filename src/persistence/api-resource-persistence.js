@@ -273,20 +273,31 @@ export const ApiResourcePersistence = (
         }
 
         /*
-         * Reject unexpected response shapes rather than silently
-         * presenting malformed data as an empty collection.
-         */
-        if (
-            !data ||
-            typeof data !== "object" ||
-            !Array.isArray(data.items)
-        ) {
-            throw new Error(
-                `${PREFIX} Invalid ResourcePage response from API`
-            );
+        * Reject unexpected response shapes rather than silently
+        * presenting malformed data as an empty collection.
+        */
+        if (!data) {
+            logger.error(`${PREFIX} API returned an empty response`);
+            throw new Error(`${PREFIX} API returned an empty response`);
         }
 
-        const items = data.items;
+        if (typeof data !== "object") {
+            logger.error(
+                `${PREFIX} API returned an invalid response type: ${typeof data}`
+            );
+            throw new Error(`${PREFIX} API response must be an object`);
+        }
+
+        logger.debug(data);
+        if (!Array.isArray(data.content) && !Array.isArray(data.items)) {
+            logger.error(
+                `${PREFIX} API response is missing a valid items array`,
+                data
+            );
+            throw new Error(`${PREFIX} Invalid ResourcePage response from API`);
+        }
+
+        const items = data.content ?? data.items ?? [];
 
         const total = data.total ?? items.length;
 

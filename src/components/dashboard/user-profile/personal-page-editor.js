@@ -139,11 +139,19 @@ export default function PersonalPageEditor({
                 colorSettings,
             });
 
-            logEvent("personal_profile_page.saved", {
-                profileId: activeProfileId,
-                // hasFontSettings: !!fontSettings,
-                // hasColorSettings: !!colorSettings,
-            });
+            // Log the event independently of the profile save.
+            try {
+                await logEvent("personal_profile_page.saved", {
+                    metadata: {
+                        profileId: activeProfileId,
+                    },
+                });
+            } catch (eventError) {
+                logger.error(
+                    "[PersonalPageEditor] Failed to log profile save event:",
+                    eventError
+                );
+            }
 
             toast.success(
                 `Profile "${activeProfileId}" saved successfully!`,

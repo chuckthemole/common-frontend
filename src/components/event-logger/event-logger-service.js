@@ -82,7 +82,7 @@ export class EventLoggerService {
      *  3. Resolve transport (override → global → fallback)
      *  4. Dispatch event via transport or fallback logger
      */
-    log(event, options = {}) {
+    async log(event, options = {}) {
         SCOPED_LOGGER.debug(`${event}`);
 
         try {
@@ -94,8 +94,7 @@ export class EventLoggerService {
             const base = eventRegistryManager.get(event);
 
             if (!base) {
-                SCOPED_LOGGER.warn(`Unknown event: ${event}`);
-                return;
+                throw new Error(`Unknown event: ${event}`);
             }
 
             /**
@@ -104,12 +103,12 @@ export class EventLoggerService {
              * Standardizes all events for consistent downstream processing
              */
             const payload = {
-                event,                         // raw event name
-                entity: base.entity,           // domain entity (e.g., "User")
-                action: base.action,           // action type (e.g., "created")
-                timestamp: new Date().toISOString(), // ISO timestamp
+                event,
+                component: base.component ?? base.entity,
+                action: String(base.action).toUpperCase(),
+                userId: this.context?.userId ?? null,
                 context: this.context,
-                metadata: options.metadata || {},    // custom event data
+                metadata: options.metadata || {},
             };
 
             SCOPED_LOGGER.debug("Built payload", payload);
@@ -133,18 +132,21 @@ export class EventLoggerService {
             if (transport && typeof transport === "function") {
                 SCOPED_LOGGER.debug("Using transport layer");
 
-                // Note: transport may be async, but we intentionally do not await
-                // to avoid blocking UI or caller execution
-                // transport(payload);
+                await transport(payload);
 
-                Promise.resolve(transport(payload))
-                    .catch((err) => {
-                        SCOPED_LOGGER.error("Transport failed", err);
-                    });
-            } else {
-                SCOPED_LOGGER.debug("No transport found → fallback logger");
-                SCOPED_LOGGER.debug("[EventLoggerService]", payload);
+                SCOPED_LOGGER.debug("Event successfully dispatched", { event });
+
+                return payload;
             }
+
+            // Fallback when no transport is configured.
+            SCOPED_LOGGER.debug(
+                "No transport found; using fallback logger",
+                payload
+            );
+
+            return payload;
+
         } catch (err) {
             /**
              * Error Handling:
@@ -152,6 +154,7 @@ export class EventLoggerService {
              * Ensures logging failures do not break application flow
              */
             SCOPED_LOGGER.error("Failed to log event", err);
+            throw err;
         } finally {
             SCOPED_LOGGER.debug("Finished log");
         }
