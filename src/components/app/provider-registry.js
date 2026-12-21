@@ -143,7 +143,6 @@ export const PROVIDER_REGISTRY = {
             const loggerConfig = config.logger || {};
             const eventLoggerConfig = loggerConfig.event_logger || {};
             const endpoints = eventLoggerConfig.endpoints || {};
-            const eventStore = getEventStoreLocalStorage(LocalPersistence);
             return (
                 <EventLoggerProvider
                     endpoints={endpoints}

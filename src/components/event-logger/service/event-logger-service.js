@@ -1,5 +1,5 @@
-import { eventRegistryManager } from "./event-registry-manager";
-import { createScopedLogger } from "../../logger";
+import { eventRegistryManager } from "../registry/event-registry-manager";
+import { createScopedLogger } from "../../../logger";
 
 const SCOPED_LOGGER = createScopedLogger("EventLoggerService");
 
@@ -83,7 +83,7 @@ export class EventLoggerService {
      *  4. Dispatch event via transport or fallback logger
      */
     async log(event, options = {}) {
-        SCOPED_LOGGER.debug(`${event}`);
+        SCOPED_LOGGER.debug(`EventLoggerService: Logging event - ${event}`);
 
         try {
             /**

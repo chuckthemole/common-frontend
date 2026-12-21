@@ -1,5 +1,5 @@
-import { createEventStore } from "./create-local-storage-event-store";
-import logger from "../../logger";
+import { createEventStore } from "./event-store-create-local-storage";
+import logger from "../../../logger";
 
 let _eventStoreInstance = null;
 

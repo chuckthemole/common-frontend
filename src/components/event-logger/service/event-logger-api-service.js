@@ -1,6 +1,6 @@
 
-import logger from "../../logger";
-import { ApiResourcePersistence } from '../../persistence/api-resource-persistence';
+import logger from "../../../logger";
+import { ApiResourcePersistence } from '../../../persistence/api-resource-persistence';
 
 const PREFIX = "[EventLoggerApiService]";
 

@@ -2,11 +2,11 @@
 import React, { useMemo, useCallback, useEffect } from "react";
 
 import logger from "../../logger";
+import { createTransportDispatcher } from "../../transport/create-transport-dispatcher";
 import { EventLoggerContext } from "./event-logger-context";
-import { EventLoggerService } from "./event-logger-service";
-import { EventLoggerApiService } from "./event-logger-api-service";
+import { EventLoggerService } from "./service/event-logger-service";
+import { EventLoggerApiService } from "./service/event-logger-api-service";
 import { useCurrentUser } from '../user/current-user';
-import { createEventLoggerTransport } from "./event-logger-transport";
 import { getApi } from "../../api/client/api";
 
 const PREFIX = "[EventLoggerProvider]";
@@ -63,7 +63,6 @@ export function EventLoggerProvider({
      * When enabled, this can dispatch to the local event store, API, or both.
      */
     const transport = useMemo(() => {
-        const apiClient = getApi();
 
         if (!enabled) {
 
@@ -72,13 +71,29 @@ export function EventLoggerProvider({
             return null;
         }
 
-        return createEventLoggerTransport({
-            endpoints,
-            apiClient,
-            eventStore
+        const apiClient = getApi();
+        return createTransportDispatcher([
+            // {
+            //     name: "eventStore",
+            //     execute: (payload) => eventStore.create(payload)
+            // },
+            {
+                name: "api",
+                execute: (payload) => apiClient.post(endpoints.createEvent, payload)
+            }
+        ], {
+            loggerPrefix: PREFIX
         });
 
-    }, [enabled, endpoints, eventStore]);
+    }, [enabled, eventStore, endpoints]);
+
+    //     return createEventLoggerTransport({
+    //         endpoints,
+    //         apiClient,
+    //         eventStore
+    //     });
+
+    // }, [enabled, endpoints, eventStore]);
 
 
     /**
