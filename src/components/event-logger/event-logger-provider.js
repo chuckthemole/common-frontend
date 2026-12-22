@@ -9,10 +9,9 @@ import logger from "../../logger";
 import { EventLoggerContext } from "./event-logger-context";
 import { EventLoggerApiService } from "./service/event-logger-api-service";
 import { useCurrentUser } from "../user/current-user";
+import { EMPTY_OBJECT } from "../../constants/constants";
 
 const PREFIX = "[EventLoggerProvider]";
-
-const EMPTY_OBJECT = Object.freeze({});
 
 // =============================================================================
 // Event Logger Provider
