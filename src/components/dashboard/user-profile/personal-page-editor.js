@@ -142,10 +142,12 @@ export default function PersonalPageEditor({
             // Log the event independently of the profile save.
             try {
                 await logEvent("personal_profile_page.saved", {
-                    metadata: {
-                        profileId: activeProfileId,
-                    },
-                });
+                    profileId: activeProfileId,
+                },
+                    {
+                        component: "PersonalPageEditor",
+                        action: "SAVE",
+                    });
             } catch (eventError) {
                 logger.error(
                     "[PersonalPageEditor] Failed to log profile save event:",

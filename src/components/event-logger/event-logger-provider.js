@@ -1,36 +1,41 @@
 
-import React, { useMemo, useCallback, useEffect } from "react";
+import React, {
+    useState,
+    useMemo,
+    useCallback
+} from "react";
 
 import logger from "../../logger";
-import { createTransportDispatcher } from "../../transport/create-transport-dispatcher";
 import { EventLoggerContext } from "./event-logger-context";
-import { EventLoggerService } from "./service/event-logger-service";
 import { EventLoggerApiService } from "./service/event-logger-api-service";
-import { useCurrentUser } from '../user/current-user';
-import { getApi } from "../../api/client/api";
+import { useCurrentUser } from "../user/current-user";
 
 const PREFIX = "[EventLoggerProvider]";
 
+const EMPTY_OBJECT = Object.freeze({});
 
 // =============================================================================
 // Event Logger Provider
 // =============================================================================
 
 /**
- * Provides event logging and event-log API operations to React consumers.
+ * Provides event logging and persisted event-log operations to React consumers.
  *
- * EventLoggerProvider exposes two independent services:
+ * Responsibilities:
  *
- * EventLoggerService:
- * - Creates and enriches application event payloads.
- * - Dispatches events through the configured transports.
+ * Event logging:
+ * - Constructs normalized event payloads.
+ * - Enriches events with application and authenticated-user context.
+ * - Submits events through EventLoggerApiService.
  *
- * EventLoggerApiService:
+ * Event-log management:
  * - Retrieves persisted event logs.
- * - Updates and deletes persisted event logs.
+ * - Updates existing event logs.
+ * - Deletes persisted event logs.
  *
- * The optional eventStore is injected by the caller. The provider does not
- * construct, configure, or manage the lifecycle of the underlying store.
+ * The provider does not depend on an event registry or transport abstraction.
+ *
+ * EventLoggerApiService owns communication with the backend.
  *
  * @param {Object} props
  * @param {React.ReactNode} props.children
@@ -38,102 +43,76 @@ const PREFIX = "[EventLoggerProvider]";
  * @param {Object} [props.endpoints={}]
  * @param {Object} [props.context={}]
  * @param {string|null} [props.apiName=null]
- * @param {Object|null} [props.eventStore=null]
  *
  * @returns {JSX.Element}
  */
 export function EventLoggerProvider({
     children,
     enabled = true,
-    endpoints = {},
-    context = {},
-    apiName = null,
-    eventStore = null
+    endpoints = EMPTY_OBJECT,
+    context = EMPTY_OBJECT,
+    apiName = null
 }) {
 
-    const { user: currentUser, isAuthenticated } = useCurrentUser();
+    const {
+        user: currentUser,
+        isAuthenticated
+    } = useCurrentUser();
 
     // =========================================================================
-    // Services
+    // Application Context
     // =========================================================================
 
     /**
-     * Create the event submission transport.
+     * Maintain application-level event context.
      *
-     * When enabled, this can dispatch to the local event store, API, or both.
+     * The initial context comes from the provider's context prop.
+     * Subsequent changes are made through setContext().
+     *
+     * Context is merged rather than replaced so consumers can update individual
+     * properties without losing previously established context.
      */
-    const transport = useMemo(() => {
-
-        if (!enabled) {
-
-            logger.debug(`${PREFIX} Event logging is disabled`);
-
-            return null;
-        }
-
-        const apiClient = getApi();
-        return createTransportDispatcher([
-            // {
-            //     name: "eventStore",
-            //     execute: (payload) => eventStore.create(payload)
-            // },
-            {
-                name: "api",
-                execute: (payload) => apiClient.post(endpoints.createEvent, payload)
-            }
-        ], {
-            loggerPrefix: PREFIX
-        });
-
-    }, [enabled, eventStore, endpoints]);
-
-    //     return createEventLoggerTransport({
-    //         endpoints,
-    //         apiClient,
-    //         eventStore
-    //     });
-
-    // }, [enabled, endpoints, eventStore]);
-
+    const [applicationContext, setApplicationContext] = useState(
+        () => ({ ...context })
+    );
 
     /**
-     * Event generation service.
+     * Update application-level event context.
      *
-     * Recreated when its transport or context changes.
+     * Existing properties are preserved unless explicitly overwritten.
+     *
+     * @param {Object} nextContext
      */
-    const eventLogger = useMemo(() => {
+    const setContext = useCallback((nextContext = {}) => {
 
-        logger.debug(`${PREFIX} Initializing EventLoggerService`);
-
-        if (currentUser) {
-
-            const userContext = {
-                userId: currentUser?.id,
-                username: currentUser?.username,
-                isAuthenticated: isAuthenticated
-            };
-            logger.debug(`${PREFIX} Adding current user to event context`, userContext);
-
-            return new EventLoggerService({
-                transport,
-                context: { ...context, ...userContext }
-            });
+        if (
+            !nextContext ||
+            typeof nextContext !== "object" ||
+            Array.isArray(nextContext)
+        ) {
+            logger.warn(`${PREFIX} Invalid context update; expected an object`);
+            return;
         }
 
+        setApplicationContext((previousContext) => ({
+            ...previousContext,
+            ...nextContext
+        }));
 
-        return new EventLoggerService({
-            transport,
-            context
-        });
+        logger.debug(`${PREFIX} Application context updated`);
 
-    }, [transport, context, currentUser]);
+    }, []);
 
+
+    // =========================================================================
+    // API Service
+    // =========================================================================
 
     /**
      * API service for persisted event logs.
      *
-     * Uses ApiResourcePersistence internally and resolves the API client
-     * through the configured apiName.
+     * EventLoggerApiService encapsulates the underlying persistence/API
+     * implementation and exposes the event-specific CRUD operations.
      *
      * This service remains available independently of the enabled flag.
      */
@@ -152,18 +131,42 @@ export function EventLoggerProvider({
 
 
     // =========================================================================
-    // Event Logger Operations
+    // Event Logging
     // =========================================================================
 
     /**
-     * Log an application event.
+     * Submit an application event.
      *
-     * EventLoggerService owns event enrichment and dispatch behavior.
+     * The caller supplies the event name and may optionally specify its component/action.
+     *
+     * The backend currently requires:
+     * - event
+     * - component
+     * - action
+     * - userId
+     *
+     * Defaults are provided for component and action when omitted.
      *
      * @param {string} event
      * @param {Object} [metadata={}]
+     * @param {Object} [options={}]
+     * @param {string} [options.component="application"]
+     * @param {string} [options.action="OTHER"]
+     *
+     * @returns {Promise<Object|null>} Submitted payload, or null if disabled.
      */
-    const logEvent = useCallback(async (event, metadata = {}) => {
+    const logEvent = useCallback(async (
+        event,
+        metadata = {},
+        {
+            component = "application",
+            action = "OTHER"
+        } = {}
+    ) => {
+
+        // ---------------------------------------------------------------------
+        // Check whether event logging is enabled
+        // ---------------------------------------------------------------------
 
         if (!enabled) {
 
@@ -172,24 +175,108 @@ export function EventLoggerProvider({
                 { event }
             );
 
-            return;
+            return null;
         }
 
-        return await eventLogger.log(event, { metadata });
+        // ---------------------------------------------------------------------
+        // Validate basic input
+        // ---------------------------------------------------------------------
 
-    }, [enabled, eventLogger]);
+        if (typeof event !== "string" || !event.trim()) {
+            throw new TypeError(
+                `${PREFIX} Event must be a non-empty string`
+            );
+        }
 
+        if (typeof component !== "string" || !component.trim()) {
+            throw new TypeError(
+                `${PREFIX} Component must be a non-empty string`
+            );
+        }
 
-    /**
-     * Update the event logger's contextual information.
-     *
-     * @param {Object} nextContext
-     */
-    const setContext = useCallback((nextContext) => {
+        if (typeof action !== "string" || !action.trim()) {
+            throw new TypeError(
+                `${PREFIX} Action must be a non-empty string`
+            );
+        }
 
-        eventLogger.setContext(nextContext);
+        if (
+            metadata === null ||
+            typeof metadata !== "object" ||
+            Array.isArray(metadata)
+        ) {
+            throw new TypeError(
+                `${PREFIX} Metadata must be an object`
+            );
+        }
 
-    }, [eventLogger]);
+        // ---------------------------------------------------------------------
+        // Build event payload
+        // ---------------------------------------------------------------------
+
+        const userContext = {
+            userId: currentUser?.id ?? null,
+            username: currentUser?.username ?? null,
+            isAuthenticated: Boolean(isAuthenticated)
+        };
+
+        const payload = {
+            event: event.trim(),
+            component: component.trim(),
+            action: action.trim().toUpperCase(),
+            userId: userContext.userId,
+
+            // Application context is enriched with current authentication data.
+            // Authentication values take precedence over manually supplied
+            // context values to avoid stale user information.
+            context: {
+                ...applicationContext,
+                ...userContext
+            },
+
+            metadata
+        };
+
+        logger.debug(`${PREFIX} Submitting event`, {
+            event: payload.event,
+            component: payload.component,
+            action: payload.action,
+            userId: payload.userId
+        });
+
+        // ---------------------------------------------------------------------
+        // Submit event
+        // ---------------------------------------------------------------------
+
+        try {
+
+            await eventLogApi.createEvent(payload);
+
+            logger.debug(`${PREFIX} Event submitted successfully`, {
+                event: payload.event
+            });
+
+            return payload;
+
+        } catch (error) {
+
+            logger.error(`${PREFIX} Failed to submit event`, {
+                event: payload.event,
+                component: payload.component,
+                message: error?.message,
+                status: error?.response?.status
+            });
+
+            throw error;
+        }
+
+    }, [
+        enabled,
+        currentUser,
+        isAuthenticated,
+        applicationContext,
+        eventLogApi
+    ]);
 
 
     // =========================================================================
@@ -237,7 +324,7 @@ export function EventLoggerProvider({
 
 
     /**
-     * Delete an event log.
+     * Delete an existing event log.
      *
      * @param {string|number|null} id
      * @returns {Promise<boolean>}
@@ -254,11 +341,14 @@ export function EventLoggerProvider({
     // =========================================================================
 
     /**
-     * Memoize the context value to prevent unnecessary consumer renders.
+     * Expose event logging and event-log management operations.
+     *
+     * Memoization prevents unnecessary context-driven consumer renders when
+     * the exposed operations have not changed.
      */
     const value = useMemo(() => ({
 
-        // Event generation
+        // Event generation and application context
         logEvent,
         setContext,
 

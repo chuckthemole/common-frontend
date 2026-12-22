@@ -19,6 +19,10 @@ const SCOPED_LOGGER = createScopedLogger("EventLoggerService");
  *  - Supports a global transport (set once at app initialization)
  *  - Allows per-call transport overrides via options.transport
  *  - Uses grouped logging for better developer experience in debugging
+ * 
+ * @deprecated Use EventLoggerApiService instead.
+ *
+ * This class will be removed in a future release.
  */
 export class EventLoggerService {
     constructor({ transport = null, context = {} } = {}) {

@@ -8,6 +8,8 @@ import { EventRegistry } from "./event-registry";
  *  - reading registry
  *  - extending (append/override)
  *  - UI helpers (display names, etc.)
+ * 
+ * @deprecated Not using this class anymore.
  */
 class EventRegistryManager {
     constructor() {

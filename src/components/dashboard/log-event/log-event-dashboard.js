@@ -494,7 +494,9 @@ export default function EventDashboard({
      * Resolve the columns displayed by the table.
      */
     const allColumns = useMemo(() => {
-        return getColumns(tableRows);
+        return getColumns(tableRows).filter(
+            (column) => column !== "userId" && column !== "id" // Exclude internal-only fields from the table view
+        );
     }, [tableRows]);
 
     // =========================================================================
