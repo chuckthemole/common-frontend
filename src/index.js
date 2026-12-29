@@ -34,6 +34,8 @@ export * from './components/user';
 export * from './components/auth';
 export * from './components/app';
 export * from './components/issue-tracker';
+export * from './components/scheduled-job'
+
 export * from './utils';
 export * from './persistence';
 

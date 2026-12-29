@@ -15,6 +15,7 @@ import { RumpusModalProvider, ToastProvider } from "../ui";
 import { LocalPersistence } from "../../persistence";
 import { RolesAssignmentProvider } from "../auth/authority-roles";
 import { RolesProvider } from "../auth/authority-roles";
+import { ScheduledJobProvider } from "../scheduled-job";
 
 /**
  * Provider registry using wrappers
@@ -151,6 +152,21 @@ export const PROVIDER_REGISTRY = {
                         {children}
                     </RetentionProvider>
                 </EventLoggerProvider>
+            )
+        },
+    ],
+
+    scheduled: [
+        ({ children, config }) => {
+            const scheduledConfig = config.scheduled || {};
+            const scheduledJobConfig = scheduledConfig.scheduled_job || {};
+            const endpoints = scheduledJobConfig.endpoints || {};
+            return (
+                <ScheduledJobProvider
+                    endpoints={endpoints}
+                >
+                    {children}
+                </ScheduledJobProvider>
             )
         },
     ],
