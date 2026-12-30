@@ -1,0 +1,265 @@
+/**
+ * -----------------------------------------------------------------------------
+ * Tabs
+ * -----------------------------------------------------------------------------
+ *
+ * Styles for the reusable Tabs component.
+ *
+ * -----------------------------------------------------------------------------
+ */
+
+.tabs {
+    // =========================================================================
+    // Base Layout
+    // =========================================================================
+
+    display: block;
+
+    ul {
+        align-items: center;
+        border-bottom: 1px solid var(--bulma-border, #dbdbdb);
+        display: flex;
+        flex-wrap: nowrap; // Prevent wrapping
+        justify-content: flex-start;
+        margin: 0;
+        padding: 0;
+        overflow-x: auto; // Enable horizontal scrolling
+        overflow-y: hidden;
+        white-space: nowrap;
+
+        // Hide scrollbar while preserving scrolling.
+        scrollbar-width: thin;
+    }
+
+    li {
+        display: block;
+        flex: 0 0 auto; // Don't shrink tabs
+        margin: 0;
+        padding: 0;
+    }
+
+    .tabs ul::-webkit-scrollbar {
+        height: 5px;
+    }
+
+    .tabs ul::-webkit-scrollbar-thumb {
+        background: var(--bulma-border, #dbdbdb);
+        border-radius: 999px;
+    }
+
+
+    // =========================================================================
+    // Tab Button
+    // =========================================================================
+
+    li button {
+        align-items: center;
+        background: transparent;
+        border: none;
+        border-bottom: 1px solid transparent;
+        color: var(--bulma-text-light, #7a7a7a);
+        cursor: pointer;
+        display: flex;
+        justify-content: center;
+        margin-bottom: -1px;
+        padding: 0.5em 1em;
+        text-align: center;
+        white-space: nowrap;
+
+        font-family: inherit;
+        font-size: inherit;
+        font-weight: inherit;
+        line-height: 1.5;
+
+        transition:
+            color 150ms ease,
+            border-color 150ms ease,
+            background-color 150ms ease;
+
+        &:hover {
+            color: var(--bulma-text, #363636);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--bulma-link, #485fc7);
+            outline-offset: 2px;
+            position: relative;
+            z-index: 1;
+        }
+
+        &:disabled {
+            cursor: not-allowed;
+            opacity: 0.5;
+        }
+    }
+
+    // =========================================================================
+    // Active Tab
+    // =========================================================================
+
+    li.is-active button,
+    li button[aria-selected="true"] {
+        border-bottom-color: var(--bulma-link, #485fc7);
+        color: var(--bulma-link, #485fc7);
+    }
+
+    // =========================================================================
+    // Boxed Variant
+    // =========================================================================
+
+    &.is-boxed {
+        li button {
+            background-color: transparent;
+            border: 1px solid transparent;
+            border-radius: 4px 4px 0 0;
+        }
+
+        li.is-active button,
+        li button[aria-selected="true"] {
+            background-color: inherit;
+            border-color: var(--bulma-border, #dbdbdb);
+            border-bottom-color: var(--bulma-scheme-main);
+            color: var(--bulma-link, #485fc7);
+        }
+    }
+
+    // =========================================================================
+    // Toggle Variant
+    // =========================================================================
+
+    &.is-toggle {
+        ul {
+            border-bottom: none;
+        }
+
+        li button {
+            background-color: inherit;
+            border: 1px solid var(--bulma-border, #dbdbdb);
+            margin-bottom: 0;
+            color: var(--bulma-link, #485fc7);
+        }
+
+        li:first-child button {
+            border-radius: 4px 0 0 4px;
+        }
+
+        li:last-child button {
+            border-radius: 0 4px 4px 0;
+        }
+
+        li:not(:first-child) button {
+            border-left: none;
+        }
+
+        li.is-active button,
+        li button[aria-selected="true"] {
+            background-color: var(--bulma-link, #485fc7);
+            border-color: var(--bulma-link, #485fc7);
+            color: var(--bulma-link-invert, #fff);
+        }
+    }
+
+    // =========================================================================
+    // Rounded Toggle Variant
+    // =========================================================================
+
+    &.is-toggle-rounded {
+        @extend .is-toggle;
+
+        li:first-child button {
+            border-radius: 9999px 0 0 9999px;
+        }
+
+        li:last-child button {
+            border-radius: 0 9999px 9999px 0;
+        }
+    }
+
+    // =========================================================================
+    // Sizes
+    // =========================================================================
+
+    &.is-small li button {
+        font-size: 0.75rem;
+    }
+
+    &.is-medium li button {
+        font-size: 1.25rem;
+    }
+
+    &.is-large li button {
+        font-size: 1.5rem;
+    }
+
+    // =========================================================================
+    // Alignment
+    // =========================================================================
+
+    &.is-centered ul {
+        justify-content: center;
+    }
+
+    &.is-right ul {
+        justify-content: flex-end;
+    }
+
+    // =========================================================================
+    // Vertical Layout
+    // =========================================================================
+
+    &.is-vertical {
+        ul {
+            align-items: stretch;
+            border-bottom: none;
+            border-right: 1px solid var(--bulma-border, #dbdbdb);
+            flex-direction: column;
+            overflow-x: visible;
+            overflow-y: visible;
+            flex-wrap: nowrap;
+        }
+
+        li {
+            width: 100%;
+        }
+
+        li button {
+            justify-content: flex-start;
+            width: 100%;
+            margin-bottom: 0;
+            border-bottom: none;
+            border-right: 1px solid transparent;
+        }
+
+        li.is-active button,
+        li button[aria-selected="true"] {
+            border-right-color: var(--bulma-link, #485fc7);
+            border-bottom-color: transparent;
+        }
+
+        &.is-boxed {
+            li button {
+                border-radius: 4px 0 0 4px;
+            }
+
+            li.is-active button,
+            li button[aria-selected="true"] {
+                border-color: var(--bulma-border, #dbdbdb);
+                border-right-color: var(--bulma-scheme-main, #fff);
+            }
+        }
+    }
+}
+
+// =============================================================================
+// Tab Panel
+// =============================================================================
+
+[role="tabpanel"] {
+    min-width: 0;
+    outline: none;
+
+    &:focus-visible {
+        outline: 2px solid var(--bulma-link, #485fc7);
+        outline-offset: 2px;
+    }
+}

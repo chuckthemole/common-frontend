@@ -23,6 +23,7 @@ import {
     useRumpusModal,
     useToast,
 } from "../../../ui";
+import { DashboardHeader } from "../../../dashboard-elements";
 
 
 /**
@@ -643,77 +644,53 @@ export default function RolesDashboard() {
 
             <div className="m-6">
 
-                <div className="level mb-4">
-
-                    <div className="level-left">
-
-                        <div className="level-item">
-
-                            <div>
-                                <h1 className="title is-3">
-                                    Application Roles
-                                </h1>
-
-                                <p className="subtitle is-6">
-                                    Manage the roles available throughout
-                                    the application.
-                                </p>
-                            </div>
-
-                        </div>
-
-                    </div>
-
-
-                    <div className="level-right">
-
-                        <div className="level-item">
-
-                            <button
-                                type="button"
-                                className="button is-light"
-                                onClick={handleRefreshRoles}
-                                disabled={isLoading}
-                            >
-                                <span className="icon">
-                                    <FontAwesomeIcon
-                                        icon={faRotateRight}
-                                    />
-                                </span>
-
-                                <span>
-                                    Refresh Roles
-                                </span>
-                            </button>
-
-                        </div>
-
-
-                        <div className="level-item">
-
-                            <button
-                                type="button"
-                                className="button is-primary"
-                                onClick={handleOpenCreateRole}
-                                disabled={mutationLoading}
-                            >
-                                <span className="icon">
-                                    <FontAwesomeIcon
-                                        icon={faPlus}
-                                    />
-                                </span>
-
-                                <span>
-                                    Add Role
-                                </span>
-                            </button>
-
-                        </div>
-
-                    </div>
-
-                </div>
-
+                <DashboardHeader
+                    title="Application Roles"
+                    titleSize="is-3"
+                    subtitles={[
+                        "Manage the roles available throughout the application.",
+                    ]}
+                    actionGroups={[
+                        {
+                            key: "role-actions",
+                            layout: "horizontal",
+                            actions: [
+                                {
+                                    key: "refresh",
+                                    component: (
+                                        <button
+                                            type="button"
+                                            className="button is-light"
+                                            onClick={handleRefreshRoles}
+                                            disabled={isLoading}
+                                        >
+                                            <span className="icon">
+                                                <FontAwesomeIcon icon={faRotateRight} />
+                                            </span>
+                                            <span>Refresh Roles</span>
+                                        </button>
+                                    ),
+                                },
+                                {
+                                    key: "create",
+                                    component: (
+                                        <button
+                                            type="button"
+                                            className="button is-primary"
+                                            onClick={handleOpenCreateRole}
+                                            disabled={mutationLoading}
+                                        >
+                                            <span className="icon">
+                                                <FontAwesomeIcon icon={faPlus} />
+                                            </span>
+                                            <span>Add Role</span>
+                                        </button>
+                                    ),
+                                },
+                            ],
+                        },
+                    ]}
+                />
 
                 {/* -----------------------------------------------------------------
                     SEARCH / SUMMARY

@@ -23,7 +23,13 @@ export const TimestampFormat = Object.freeze({
  * Safely converts a timestamp into a Date object.
  */
 export function toDate(timestamp) {
-    if (!timestamp) return null;
+    if (
+        timestamp === null ||
+        timestamp === undefined ||
+        timestamp === ""
+    ) {
+        return null;
+    }
 
     const date = new Date(timestamp);
     return isNaN(date.getTime()) ? null : date;
@@ -78,6 +84,57 @@ export function formatTimestamp(timestamp, format = TimestampFormat.HUMAN) {
         default:
             return formatHuman(timestamp);
     }
+}
+
+
+/**
+ * Formats a duration in milliseconds into a human-readable string.
+ *
+ * Examples:
+ *  - 250       -> "250 ms"
+ *  - 1250      -> "1.25 s"
+ *  - 65000     -> "1m 5s"
+ *  - 3665000   -> "1h 1m 5s"
+ *
+ * @param {number|string|null|undefined} durationMs
+ * @returns {string}
+ */
+export function formatDuration(durationMs) {
+    if (
+        durationMs === null ||
+        durationMs === undefined ||
+        durationMs === ""
+    ) {
+        return "";
+    }
+
+    const duration = Number(durationMs);
+
+    if (!Number.isFinite(duration) || duration < 0) {
+        return "";
+    }
+
+    if (duration < 1000) {
+        return `${duration} ms`;
+    }
+
+    if (duration < 60_000) {
+        return `${(duration / 1000).toFixed(2)} s`;
+    }
+
+    const totalSeconds = Math.floor(duration / 1000);
+
+    const seconds = totalSeconds % 60;
+    const totalMinutes = Math.floor(totalSeconds / 60);
+
+    const minutes = totalMinutes % 60;
+    const hours = Math.floor(totalMinutes / 60);
+
+    if (hours > 0) {
+        return `${hours}h ${minutes}m ${seconds}s`;
+    }
+
+    return `${totalMinutes}m ${seconds}s`;
 }
 
 /**

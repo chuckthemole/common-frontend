@@ -1,18 +1,18 @@
-import React from "react";
+
+import React, { useMemo } from "react";
 import PropTypes from "prop-types";
-import logger from "../../../../logger";
 
 /**
  * -----------------------------------------------------------------------------
  * Tabs
  * -----------------------------------------------------------------------------
  *
- * Generic tab UI component.
+ * Generic controlled tab UI component.
  *
  * Features:
  *  - horizontal or vertical layout
  *  - controlled state (activeTab is external)
- *  - stateless rendering of tab config
+ *  - renders only the active tab panel
  *  - reusable across admin, settings, dashboards, etc.
  *
  * -----------------------------------------------------------------------------
@@ -24,19 +24,25 @@ export default function Tabs({
     onChange,
     size,
     alignment,
-    layout = "horizontal", // "horizontal" | "vertical"
-    variant = "is-boxed", // Bulma-style extension point
+    layout = "horizontal",
+    variant = "is-boxed",
 }) {
     const isVertical = layout === "vertical";
 
-    logger.debug(
-        "[Tabs] debug:",
-        tabs.map(tab => ({
-            key: tab.key,
-            hasComponent: !!tab.component,
-            componentType: typeof tab.component
-        }))
-    );
+    // Resolve the active tab, falling back to the first available tab.
+    const activeTabConfig = useMemo(() => {
+        return (
+            tabs.find((tab) => tab.key === activeTab) ??
+            tabs[0] ??
+            null
+        );
+    }, [tabs, activeTab]);
+
+    if (!tabs.length) {
+        return null;
+    }
+
+    const activeKey = activeTabConfig.key;
 
     return (
         <div
@@ -45,34 +51,54 @@ export default function Tabs({
                 gap: isVertical ? "1rem" : undefined,
             }}
         >
-            {/* -----------------------------------------------------------------
-                Tab List
-            ----------------------------------------------------------------- */}
-            <div className={`tabs ${variant} ${size} ${isVertical ? "is-vertical" : ""}`}>
-                <ul>
+            {/* Tab List */}
+
+            <div
+                className={`tabs ${variant} ${size ?? ""} ${alignment ?? ""} ${isVertical ? "is-vertical" : ""
+                    }`}
+            >
+                <ul
+                    role="tablist"
+                    aria-orientation={isVertical ? "vertical" : "horizontal"}
+                >
                     {tabs.map((tab) => {
-                        const isActive = tab.key === activeTab;
+                        const isActive = tab.key === activeKey;
 
                         return (
-                            <li key={tab.key} className={isActive ? "is-active" : ""}>
-                                <a
+                            <li key={tab.key} role="presentation">
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    id={`tab-${tab.key}`}
+                                    aria-selected={isActive}
+                                    aria-controls={`tab-panel-${tab.key}`}
+                                    tabIndex={isActive ? 0 : -1}
                                     onClick={() => onChange?.(tab.key)}
-                                    style={{ cursor: "pointer" }}
                                 >
-                                    {tab.icon && <span style={{ marginRight: 6 }}>{tab.icon}</span>}
+                                    {tab.icon && (
+                                        <span style={{ marginRight: 6 }}>
+                                            {tab.icon}
+                                        </span>
+                                    )}
+
                                     <span>{tab.label}</span>
-                                </a>
+                                </button>
                             </li>
                         );
                     })}
                 </ul>
             </div>
 
-            {/* -----------------------------------------------------------------
-                Tab Panel
-            ----------------------------------------------------------------- */}
-            <div style={{ flex: 1 }}>
-                {tabs.find((tab) => tab.key === activeTab)?.component || null}
+            {/* Active Tab Panel */}
+
+            <div
+                role="tabpanel"
+                id={`tab-panel-${activeKey}`}
+                aria-labelledby={`tab-${activeKey}`}
+                tabIndex={0}
+                style={{ flex: 1 }}
+            >
+                {activeTabConfig.component ?? null}
             </div>
         </div>
     );
@@ -90,7 +116,18 @@ Tabs.propTypes = {
     activeTab: PropTypes.string.isRequired,
     onChange: PropTypes.func.isRequired,
     layout: PropTypes.oneOf(["horizontal", "vertical"]),
-    variant: PropTypes.oneOf(["is-boxed", "is-toggle", "is-toggle-rounded"]),
-    size: PropTypes.oneOf(["is-small", "is-medium", "is-large"]),
-    alignment: PropTypes.oneOf(["is-centered", "is-right"]),
+    variant: PropTypes.oneOf([
+        "is-boxed",
+        "is-toggle",
+        "is-toggle-rounded",
+    ]),
+    size: PropTypes.oneOf([
+        "is-small",
+        "is-medium",
+        "is-large",
+    ]),
+    alignment: PropTypes.oneOf([
+        "is-centered",
+        "is-right",
+    ]),
 };

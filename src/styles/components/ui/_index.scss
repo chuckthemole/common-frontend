@@ -2,6 +2,7 @@
 @use "component_loading" as *;
 @use "carousel.scss" as *;
 @use "chip_input" as *;
+@use "tabs" as *;
 
 @use "./tables/inspection_table" as *;
 @use "./tables/resource_table" as *;

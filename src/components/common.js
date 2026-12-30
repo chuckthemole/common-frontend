@@ -14,6 +14,9 @@ export const EMAIL = 'email';
 export const POST = 'POST';
 export const GET = 'GET';
 
+// REACT
+export const DEFAULT_REFRESH_INTERVAL = 30_000;
+
 // * * * * * * * * * * *
 // * * * Functions * * *
 // * * * * * * * * * * * 
