@@ -9,13 +9,17 @@ import logger, {
 } from "../../../logger";
 
 import useScheduledJob from "../useScheduledJob";
-import { Tabs } from "../../ui";
+import {
+    Tabs,
+    useRumpusModal
+} from "../../ui";
 import ScheduledJobAnalyticsTab from "./tabs/scheduled-job-analytics-tab";
 import ScheduledJobInventoryTab from "./tabs/scheduled-job-inventory-tab";
 import ScheduledJobRunningExecutionsTab from "./tabs/scheduled-job-running-executions-tab";
 import ScheduledJobRecentExecutionsTab from "./tabs/scheduled-job-recent-executions-tab";
 import { DEFAULT_REFRESH_INTERVAL } from "../../common";
 import { DashboardHeader } from "../../dashboard-elements";
+import ScheduledJobFormModal from "./scheduled-job-form-modal";
 
 /**
  * ScheduledJobDashboard
@@ -73,6 +77,11 @@ export default function ScheduledJobDashboard({
         refreshJobs,
         refreshExecutions,
         setJobEnabled,
+        createJob,
+        updateJob,
+
+        runJob,
+        stopExecution
     } = useScheduledJob();
 
     // =========================================================================
@@ -84,6 +93,159 @@ export default function ScheduledJobDashboard({
     const [actionJobId, setActionJobId] = useState(null);
 
     const [activeTab, setActiveTab] = useState("analytics");
+
+    const [stoppingExecutionId, setStoppingExecutionId] = useState(null);
+
+    const { activeModal, openModal, closeModal } = useRumpusModal();
+
+    const [selectedJob, setSelectedJob] = useState(null);
+
+    const jobModalId = "scheduled-job-modal";
+
+    const createJobModalIsOpen =
+        activeModal === jobModalId;
+
+    // =========================================================================
+    // Modal Handlers
+    // =========================================================================
+
+    /**
+    * Open the create scheduled job modal.
+    */
+    const handleOpenCreateJob = () => {
+        setSelectedJob(null);
+        openModal(jobModalId);
+    };
+
+    const handleOpenEditJob = (job) => {
+        if (!job?.id) {
+            SCOPED_LOGGER.warn(
+                "Cannot edit scheduled job: missing job ID",
+                job
+            );
+            return;
+        }
+
+        SCOPED_LOGGER.debug(
+            "Opening scheduled job for editing",
+            {
+                id: job.id,
+                jobKey: job.jobKey,
+            }
+        );
+
+        setSelectedJob(job);
+        openModal(jobModalId);
+    };
+
+    /**
+     * Close the create scheduled job modal.
+     */
+    const handleCloseJobModal = () => {
+        SCOPED_LOGGER.debug("Closing scheduled job modal");
+        setSelectedJob(null);
+        closeModal(jobModalId);
+    };
+
+    /**
+     * Create a scheduled job through the provider.
+     *
+     * The provider handles the API request and refreshes the job collection.
+     * Errors are rethrown so the modal can display them.
+     */
+    const handleCreateJob = async (payload) => {
+        SCOPED_LOGGER.info(
+            "Creating scheduled job",
+            {
+                jobKey: payload.jobKey,
+                name: payload.name,
+            }
+        );
+
+        try {
+            const createdJob = await createJob(payload);
+
+            SCOPED_LOGGER.info(
+                "Scheduled job created successfully",
+                {
+                    jobKey: payload.jobKey,
+                    id: createdJob?.id,
+                }
+            );
+
+            return createdJob;
+
+        } catch (error) {
+            SCOPED_LOGGER.error(
+                "Failed to create scheduled job",
+                {
+                    jobKey: payload.jobKey,
+                    error,
+                }
+            );
+
+            throw error;
+        }
+    };
+
+    /**
+ * Update an existing scheduled job through the provider.
+ *
+ * The provider handles the API request and refreshes the job collection.
+ * Errors are rethrown so the modal can display them.
+ *
+ * @param {string} jobId
+ * @param {Object} payload
+ * @returns {Promise<Object>}
+ */
+    const handleUpdateJob = async (jobId, payload) => {
+        if (!jobId) {
+            const error = new Error(
+                "Cannot update scheduled job: job ID is missing."
+            );
+
+            SCOPED_LOGGER.error(error.message, {
+                jobKey: payload?.jobKey,
+            });
+
+            throw error;
+        }
+
+        SCOPED_LOGGER.info(
+            "Updating scheduled job",
+            {
+                id: jobId,
+                jobKey: payload.jobKey,
+                name: payload.name,
+            }
+        );
+
+        try {
+            const updatedJob = await updateJob(jobId, payload);
+
+            SCOPED_LOGGER.info(
+                "Scheduled job updated successfully",
+                {
+                    id: jobId,
+                    jobKey: payload.jobKey,
+                }
+            );
+
+            return updatedJob;
+
+        } catch (error) {
+            SCOPED_LOGGER.error(
+                "Failed to update scheduled job",
+                {
+                    id: jobId,
+                    jobKey: payload.jobKey,
+                    error,
+                }
+            );
+
+            throw error;
+        }
+    };
 
     // =========================================================================
     // Data Refresh
@@ -245,6 +407,45 @@ export default function ScheduledJobDashboard({
         }
     };
 
+    const handleStopExecution = async (execution) => {
+        if (!execution?.id) {
+            SCOPED_LOGGER.warn(
+                "Cannot stop execution: execution ID is missing",
+                execution
+            );
+            return;
+        }
+
+        SCOPED_LOGGER.info(
+            "Requesting scheduled job execution cancellation",
+            {
+                executionId: execution.id,
+                jobKey: execution.jobKey,
+            }
+        );
+
+        setStoppingExecutionId(execution.id);
+
+        try {
+            await stopExecution(execution.id);
+            await refreshExecutions();
+
+        } catch (error) {
+            SCOPED_LOGGER.error(
+                "Failed to stop scheduled job execution",
+                {
+                    executionId: execution.id,
+                    error,
+                }
+            );
+
+            throw error;
+
+        } finally {
+            setStoppingExecutionId(null);
+        }
+    };
+
     // =========================================================================
     // Tabs
     // =========================================================================
@@ -276,6 +477,8 @@ export default function ScheduledJobDashboard({
                     mutationLoading={mutationLoading}
                     actionJobId={actionJobId}
                     onToggleJob={handleToggleJob}
+                    onCreateJob={handleOpenCreateJob}
+                    onEditJob={handleOpenEditJob}
                     jobsError={jobsError}
                 />
             ),
@@ -289,6 +492,8 @@ export default function ScheduledJobDashboard({
                     jobs={jobs}
                     executionsLoading={executionsLoading}
                     executionsError={executionsError}
+                    stoppingExecutionId={stoppingExecutionId}
+                    onStopExecution={handleStopExecution}
                 />
             ),
         },
@@ -384,6 +589,15 @@ export default function ScheduledJobDashboard({
                     </div>
                 )
             }
+
+            <ScheduledJobFormModal
+                isOpen={createJobModalIsOpen}
+                job={selectedJob}
+                onRequestClose={handleCloseJobModal}
+                onCreate={handleCreateJob}
+                onUpdate={handleUpdateJob}
+                mutationLoading={mutationLoading}
+            />
 
             {/* =============================================================
                 FOOTER

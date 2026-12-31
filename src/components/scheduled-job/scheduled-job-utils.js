@@ -34,39 +34,55 @@ export const getExecutionJob = (execution, jobs) => {
 /**
  * Resolve the visual style for an execution status.
  *
- * @param {string} status
- * @returns {{className: string, label: string}}
+ * @param {string} status execution status
+ * @returns {{ label: string, className: string }}
  */
-export const getExecutionStatusStyle = (status) => {
-    switch (String(status ?? "").toUpperCase()) {
+export function getExecutionStatusStyle(status) {
+
+    const normalizedStatus = String(status ?? "").toUpperCase();
+
+    switch (normalizedStatus) {
+
         case ExecutionStatus.RUNNING:
             return {
-                className: "is-info",
                 label: "Running",
+                className: "is-info",
             };
 
         case ExecutionStatus.SUCCESS:
             return {
-                className: "is-success",
                 label: "Successful",
+                className: "is-success",
             };
 
         case ExecutionStatus.FAILED:
             return {
-                className: "is-danger",
                 label: "Failed",
+                className: "is-danger",
             };
 
         case ExecutionStatus.SKIPPED:
             return {
-                className: "is-warning",
                 label: "Skipped",
+                className: "is-light",
+            };
+
+        case ExecutionStatus.CANCEL_REQUESTED:
+            return {
+                label: "Cancelling",
+                className: "is-warning",
+            };
+
+        case ExecutionStatus.CANCELLED:
+            return {
+                label: "Cancelled",
+                className: "is-dark",
             };
 
         default:
             return {
+                label: normalizedStatus || "Unknown",
                 className: "is-light",
-                label: status ?? "Unknown",
             };
     }
-};
+}

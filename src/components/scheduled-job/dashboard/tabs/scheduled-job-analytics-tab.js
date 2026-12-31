@@ -59,6 +59,8 @@ export default function ScheduledJobAnalyticsTab({
             successful: 0,
             failed: 0,
             skipped: 0,
+            cancellationRequested: 0,
+            cancelled: 0,
         };
 
         executions.forEach((execution) => {
@@ -81,6 +83,14 @@ export default function ScheduledJobAnalyticsTab({
 
                 case ExecutionStatus.SKIPPED:
                     counts.skipped++;
+                    break;
+
+                case ExecutionStatus.CANCEL_REQUESTED:
+                    counts.cancellationRequested++;
+                    break;
+
+                case ExecutionStatus.CANCELLED:
+                    counts.cancelled++;
                     break;
 
                 default:
@@ -200,6 +210,13 @@ export default function ScheduledJobAnalyticsTab({
                     })}
 
                     {renderMetric({
+                        label: "Cancelling",
+                        value: executionMetrics.cancellationRequested,
+                        description: "Cancellation requested",
+                        color: "has-text-warning",
+                    })}
+
+                    {renderMetric({
                         label: "Successful",
                         value: executionMetrics.successful,
                         description: "Successful executions loaded",
@@ -211,6 +228,20 @@ export default function ScheduledJobAnalyticsTab({
                         value: executionMetrics.failed,
                         description: "Failed executions loaded",
                         color: "has-text-danger",
+                    })}
+
+                    {renderMetric({
+                        label: "Cancelled",
+                        value: executionMetrics.cancelled,
+                        description: "Cancelled executions loaded",
+                        color: "has-text-grey",
+                    })}
+
+                    {renderMetric({
+                        label: "Skipped",
+                        value: executionMetrics.skipped,
+                        description: "Skipped executions loaded",
+                        color: "has-text-grey",
                     })}
                 </div>
             </section>
@@ -237,20 +268,6 @@ export default function ScheduledJobAnalyticsTab({
                 >
                     <div>
                         <p className="heading">
-                            Skipped Executions
-                        </p>
-
-                        <p className="title is-4 mb-1">
-                            {executionMetrics.skipped}
-                        </p>
-
-                        <p className="is-size-7 has-text-grey">
-                            Executions skipped by the scheduler
-                        </p>
-                    </div>
-
-                    <div>
-                        <p className="heading">
                             Total Loaded Executions
                         </p>
 
@@ -260,6 +277,23 @@ export default function ScheduledJobAnalyticsTab({
 
                         <p className="is-size-7 has-text-grey">
                             Execution records currently available
+                        </p>
+                    </div>
+
+                    <div>
+                        <p className="heading">
+                            Completed Executions
+                        </p>
+
+                        <p className="title is-4 mb-1">
+                            {executionMetrics.successful
+                                + executionMetrics.failed
+                                + executionMetrics.cancelled
+                                + executionMetrics.skipped}
+                        </p>
+
+                        <p className="is-size-7 has-text-grey">
+                            Successful, failed, cancelled, and skipped
                         </p>
                     </div>
                 </div>

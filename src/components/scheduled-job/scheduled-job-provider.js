@@ -13,8 +13,6 @@ import logger, {
 import ScheduledJobContext from "./scheduled-job-context";
 import { ScheduledJobService } from "./scheduled-job-service";
 
-const PREFIX = "[ScheduledJobProvider]";
-
 /**
  * Scheduled-job provider.
  *
@@ -186,23 +184,55 @@ export default function ScheduledJobProvider({
     }, [scheduledJobService, refreshJobs, SCOPED_LOGGER]);
 
     /**
-     * Update a scheduled job.
-     */
+ * Update a scheduled job.
+ */
     const updateJob = useCallback(async (id, data) => {
+
+        SCOPED_LOGGER.debug("Provider received scheduled-job update", {
+            id,
+            data,
+        });
 
         setMutationLoading(true);
         setMutationError(null);
 
         try {
 
+            SCOPED_LOGGER.debug("Calling ScheduledJobService.update", {
+                id,
+            });
+
             const result = await scheduledJobService.update(id, data);
 
+            SCOPED_LOGGER.debug("ScheduledJobService.update completed", {
+                id,
+                result,
+            });
+
             try {
+
+                SCOPED_LOGGER.debug(
+                    "Refreshing scheduled jobs after update",
+                    { id }
+                );
+
                 await refreshJobs();
+
+                SCOPED_LOGGER.debug(
+                    "Scheduled jobs refreshed after update",
+                    { id }
+                );
+
             } catch (refreshError) {
+
                 SCOPED_LOGGER.warn(
                     "Job updated, but job list could not be refreshed",
-                    refreshError
+                    {
+                        id,
+                        message: refreshError?.message,
+                        status: refreshError?.response?.status,
+                        responseData: refreshError?.response?.data,
+                    }
                 );
             }
 
@@ -213,14 +243,32 @@ export default function ScheduledJobProvider({
             setMutationError(error);
 
             SCOPED_LOGGER.error(
-                "Failed to update scheduled job",
-                error
+                "Provider failed to update scheduled job",
+                {
+                    id,
+                    message: error?.message,
+                    name: error?.name,
+                    code: error?.code,
+                    status: error?.response?.status,
+                    statusText: error?.response?.statusText,
+                    responseData: error?.response?.data,
+                    url: error?.config?.url,
+                    method: error?.config?.method,
+                    hasResponse: Boolean(error?.response),
+                    hasRequest: Boolean(error?.request),
+                }
             );
 
             throw error;
 
         } finally {
+
             setMutationLoading(false);
+
+            SCOPED_LOGGER.debug(
+                "Scheduled-job update mutation finished",
+                { id }
+            );
         }
 
     }, [scheduledJobService, refreshJobs, SCOPED_LOGGER]);
@@ -235,7 +283,7 @@ export default function ScheduledJobProvider({
 
         try {
 
-            const result = await scheduledJobService.setEnabled(
+            const result = await scheduledJobService.setJobEnabled(
                 id,
                 enabled
             );
@@ -311,6 +359,119 @@ export default function ScheduledJobProvider({
     // =========================================================================
     // Execution Queries
     // =========================================================================
+
+    /**
+     * Manually trigger a scheduled job.
+     *
+     * This requests immediate execution regardless of the job's
+     * configured schedule. Whether disabled jobs can be manually
+     * triggered is determined by the backend.
+     *
+     * @param {string} jobId
+     * @returns {Promise<Object>} Created execution
+     */
+    const runJob = useCallback(async (jobId) => {
+
+        if (!jobId) {
+            throw new Error("A scheduled job ID is required");
+        }
+
+        setMutationLoading(true);
+        setMutationError(null);
+
+        try {
+
+            SCOPED_LOGGER.debug(
+                "Manually triggering scheduled job",
+                { jobId }
+            );
+
+            const result = await scheduledJobService.runJob(jobId);
+
+            try {
+                await refreshExecutions();
+            } catch (refreshError) {
+                SCOPED_LOGGER.warn(
+                    "Job triggered, but execution history could not be refreshed",
+                    refreshError
+                );
+            }
+
+            return result;
+
+        } catch (error) {
+
+            setMutationError(error);
+
+            SCOPED_LOGGER.error(
+                "Failed to manually trigger scheduled job",
+                error
+            );
+
+            throw error;
+
+        } finally {
+            setMutationLoading(false);
+        }
+
+    }, [scheduledJobService, refreshExecutions, SCOPED_LOGGER]);
+
+    /**
+     * Request cancellation of a running scheduled-job execution.
+     *
+     * This is a cancellation request, not a guarantee that the
+     * underlying handler has already stopped.
+     *
+     * @param {string} executionId
+     * @returns {Promise<Object>} Updated execution
+     */
+    const stopExecution = useCallback(async (executionId) => {
+
+        if (!executionId) {
+            throw new Error("An execution ID is required");
+        }
+
+        setMutationLoading(true);
+        setMutationError(null);
+
+        try {
+
+            SCOPED_LOGGER.debug(
+                "Requesting scheduled-job execution cancellation",
+                { executionId }
+            );
+
+            const result = await scheduledJobService.stopExecution(
+                executionId
+            );
+
+            try {
+                await refreshExecutions();
+            } catch (refreshError) {
+                SCOPED_LOGGER.warn(
+                    "Execution cancellation requested, but execution history could not be refreshed",
+                    refreshError
+                );
+            }
+
+            return result;
+
+        } catch (error) {
+
+            setMutationError(error);
+
+            SCOPED_LOGGER.error(
+                "Failed to stop scheduled-job execution",
+                error
+            );
+
+            throw error;
+
+        } finally {
+            setMutationLoading(false);
+        }
+
+    }, [scheduledJobService, refreshExecutions, SCOPED_LOGGER]);
 
     /**
      * Fetch execution history.
@@ -487,6 +648,8 @@ export default function ScheduledJobProvider({
 
         // Execution mutations
         createExecution,
+        runJob,
+        stopExecution,
 
     }), [
         jobs,
@@ -506,6 +669,8 @@ export default function ScheduledJobProvider({
         getExecution,
         refreshExecutions,
         createExecution,
+        runJob,
+        stopExecution,
     ]);
 
     // =========================================================================

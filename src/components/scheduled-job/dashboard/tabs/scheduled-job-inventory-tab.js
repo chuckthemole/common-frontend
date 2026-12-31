@@ -4,6 +4,11 @@ import React, { useMemo, useState } from "react";
 import { ExecutionStatus } from "../../scheduled-job-constants";
 import { getJobLabel, getExecutionStatusStyle } from "../../scheduled-job-utils";
 import { formatDuration, formatTimestamp } from "../../../../utils";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import {
+    faPlus,
+    faPenToSquare
+} from "@fortawesome/free-solid-svg-icons";
 
 /**
  * -----------------------------------------------------------------------------
@@ -39,6 +44,8 @@ export default function ScheduledJobInventoryTab({
     mutationLoading = false,
     actionJobId = null,
     onToggleJob,
+    onCreateJob,
+    onEditJob,
     jobsError = null,
 }) {
     // =========================================================================
@@ -370,6 +377,18 @@ export default function ScheduledJobInventoryTab({
                                     ? "Disable"
                                     : "Enable"}
                         </button>
+
+                        <button
+                            type="button"
+                            className="button is-small is-info is-light"
+                            onClick={() => onEditJob?.(job)}
+                            disabled={mutationLoading || !onEditJob}
+                        >
+                            <span className="icon">
+                                <FontAwesomeIcon icon={faPenToSquare} />
+                            </span>
+                            <span>Edit</span>
+                        </button>
                     </div>
                 </div>
 
@@ -471,6 +490,19 @@ export default function ScheduledJobInventoryTab({
                 <span className="tag is-light">
                     {filteredJobs.length} of {jobs.length} jobs
                 </span>
+
+                <button
+                    type="button"
+                    className="button is-primary is-small"
+                    onClick={onCreateJob}
+                    disabled={mutationLoading || !onCreateJob}
+                >
+                    <span className="icon">
+                        <FontAwesomeIcon icon={faPlus} />
+                    </span>
+
+                    <span>Create Job</span>
+                </button>
             </div>
 
             {/* =============================================================
