@@ -100,6 +100,8 @@ export default function ScheduledJobDashboard({
 
     const [selectedJob, setSelectedJob] = useState(null);
 
+    const [runningJobId, setRunningJobId] = useState(null);
+
     const jobModalId = "scheduled-job-modal";
 
     const createJobModalIsOpen =
@@ -407,6 +409,63 @@ export default function ScheduledJobDashboard({
         }
     };
 
+    /**
+ * Immediately execute a scheduled job.
+ *
+ * @param {Object} job
+ */
+    const handleRunJob = async (job) => {
+        if (!job?.id) {
+            SCOPED_LOGGER.warn(
+                "Cannot run scheduled job: job ID is missing",
+                job
+            );
+            return;
+        }
+
+        SCOPED_LOGGER.info(
+            "Starting scheduled job execution",
+            {
+                id: job.id,
+                jobKey: job.jobKey,
+            }
+        );
+
+        setRunningJobId(job.id);
+
+        try {
+            const execution = await runJob(job.id);
+
+            SCOPED_LOGGER.info(
+                "Scheduled job execution started successfully",
+                {
+                    jobId: job.id,
+                    jobKey: job.jobKey,
+                    executionId: execution?.id,
+                }
+            );
+
+            await refreshExecutions();
+
+            return execution;
+
+        } catch (error) {
+            SCOPED_LOGGER.error(
+                "Failed to start scheduled job execution",
+                {
+                    jobId: job.id,
+                    jobKey: job.jobKey,
+                    error,
+                }
+            );
+
+            throw error;
+
+        } finally {
+            setRunningJobId(null);
+        }
+    };
+
     const handleStopExecution = async (execution) => {
         if (!execution?.id) {
             SCOPED_LOGGER.warn(
@@ -476,7 +535,9 @@ export default function ScheduledJobDashboard({
                     jobsLoading={jobsLoading}
                     mutationLoading={mutationLoading}
                     actionJobId={actionJobId}
+                    runningJobId={runningJobId}
                     onToggleJob={handleToggleJob}
+                    onRunJob={handleRunJob}
                     onCreateJob={handleOpenCreateJob}
                     onEditJob={handleOpenEditJob}
                     jobsError={jobsError}

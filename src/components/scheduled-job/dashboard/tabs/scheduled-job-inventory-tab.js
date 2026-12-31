@@ -7,7 +7,8 @@ import { formatDuration, formatTimestamp } from "../../../../utils";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
     faPlus,
-    faPenToSquare
+    faPenToSquare,
+    faPlay
 } from "@fortawesome/free-solid-svg-icons";
 
 /**
@@ -33,6 +34,8 @@ import {
  * @param {string|null} props.actionJobId
  * @param {Function} props.onToggleJob
  * @param {Object|null} props.jobsError
+ * @param {string|null} props.runningJobId
+ * @param {Function} props.onRunJob
  * @returns {JSX.Element}
  * -----------------------------------------------------------------------------
  */
@@ -47,6 +50,8 @@ export default function ScheduledJobInventoryTab({
     onCreateJob,
     onEditJob,
     jobsError = null,
+    runningJobId = null,
+    onRunJob
 }) {
     // =========================================================================
     // Local State
@@ -237,6 +242,12 @@ export default function ScheduledJobInventoryTab({
         const isExpanded = expandedJobId === job.id;
         const isUpdating = actionJobId === job.id;
 
+        const isStarting = runningJobId === job.id;
+
+        const anotherJobIsStarting =
+            runningJobId !== null &&
+            runningJobId !== job.id;
+
         const jobIsRunning = runningExecutions.some(
             (execution) =>
                 (
@@ -356,6 +367,29 @@ export default function ScheduledJobInventoryTab({
                             }}
                         >
                             {isExpanded ? "Hide Details" : "Details"}
+                        </button>
+
+                        {/* Run Now */}
+
+                        <button
+                            type="button"
+                            className="button is-small is-primary is-light"
+                            onClick={() => onRunJob?.(job)}
+                            disabled={
+                                isStarting ||
+                                anotherJobIsStarting ||
+                                !onRunJob
+                            }
+                        >
+                            <span className="icon">
+                                <FontAwesomeIcon
+                                    icon={faPlay}
+                                />
+                            </span>
+
+                            <span>
+                                {isStarting ? "Starting..." : "Run Now"}
+                            </span>
                         </button>
 
                         <button
