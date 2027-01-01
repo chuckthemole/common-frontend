@@ -1,4 +1,3 @@
-
 import React, { useMemo } from "react";
 
 import { ExecutionStatus } from "../../scheduled-job-constants";
@@ -13,24 +12,30 @@ import { ExecutionStatus } from "../../scheduled-job-constants";
  * Responsibilities:
  * - Display total configured jobs
  * - Display enabled and disabled job counts
- * - Display execution status counts
+ * - Display aggregate execution status counts
+ * - Display total, unresolved, and completed executions
+ *
+ * Job metrics are calculated from the loaded job definitions.
+ * Execution metrics are supplied by the backend statistics endpoint and
+ * represent all execution records retained in the database.
  *
  * This is a presentational component. Data is supplied by the parent
  * ScheduledJobDashboard.
  *
- * Note:
- * Execution metrics reflect the executions currently loaded by the parent.
- *
  * @param {Object} props
  * @param {Array} props.jobs
- * @param {Array} props.executions
+ * @param {Object|null} props.executionStatistics
+ * @param {boolean} props.executionStatisticsLoading
+ * @param {Error|null} props.executionStatisticsError
  * @returns {JSX.Element}
  * -----------------------------------------------------------------------------
  */
 
 export default function ScheduledJobAnalyticsTab({
     jobs = [],
-    executions = [],
+    executionStatistics = null,
+    executionStatisticsLoading = false,
+    executionStatisticsError = null,
 }) {
     /**
      * Calculate job configuration metrics.
@@ -48,65 +53,54 @@ export default function ScheduledJobAnalyticsTab({
     }, [jobs]);
 
     /**
-     * Calculate execution metrics.
+     * Determine whether aggregate execution statistics are available.
      *
-     * Status comparisons are case-insensitive to tolerate differences
-     * in API serialization.
+     * Do not display zeroes when statistics have not yet been retrieved.
+     * A missing statistics object is different from an actual count of zero.
      */
-    const executionMetrics = useMemo(() => {
-        const counts = {
-            running: 0,
-            successful: 0,
-            failed: 0,
-            skipped: 0,
-            cancellationRequested: 0,
-            cancelled: 0,
-        };
+    const hasExecutionStatistics =
+        executionStatistics !== null
+        && executionStatistics !== undefined;
 
-        executions.forEach((execution) => {
-            const status = String(
-                execution?.status ?? ""
-            ).toUpperCase();
+    /**
+     * Retrieve an individual execution status count.
+     *
+     * The backend serializes statusCounts as an object keyed by the
+     * execution status enum names.
+     *
+     * @param {string} status
+     * @returns {number|string}
+     */
+    const getStatusCount = (status) => {
+        if (!hasExecutionStatistics) {
+            return "—";
+        }
 
-            switch (status) {
-                case ExecutionStatus.RUNNING:
-                    counts.running++;
-                    break;
+        return Number(
+            executionStatistics.statusCounts?.[status] ?? 0
+        );
+    };
 
-                case ExecutionStatus.SUCCESS:
-                    counts.successful++;
-                    break;
+    /**
+     * Retrieve an aggregate execution metric.
+     *
+     * @param {string} metric
+     * @returns {number|string}
+     */
+    const getExecutionMetric = (metric) => {
+        if (!hasExecutionStatistics) {
+            return "—";
+        }
 
-                case ExecutionStatus.FAILED:
-                    counts.failed++;
-                    break;
-
-                case ExecutionStatus.SKIPPED:
-                    counts.skipped++;
-                    break;
-
-                case ExecutionStatus.CANCEL_REQUESTED:
-                    counts.cancellationRequested++;
-                    break;
-
-                case ExecutionStatus.CANCELLED:
-                    counts.cancelled++;
-                    break;
-
-                default:
-                    break;
-            }
-        });
-
-        return counts;
-    }, [executions]);
+        return Number(executionStatistics[metric] ?? 0);
+    };
 
     /**
      * Render an individual analytics metric.
      *
      * @param {Object} metric
      * @param {string} metric.label
-     * @param {number} metric.value
+     * @param {number|string} metric.value
      * @param {string} metric.description
      * @param {string} [metric.color]
      */
@@ -204,43 +198,43 @@ export default function ScheduledJobAnalyticsTab({
                 >
                     {renderMetric({
                         label: "Running",
-                        value: executionMetrics.running,
+                        value: getStatusCount(ExecutionStatus.RUNNING),
                         description: "Active execution records",
                         color: "has-text-info",
                     })}
 
                     {renderMetric({
                         label: "Cancelling",
-                        value: executionMetrics.cancellationRequested,
+                        value: getStatusCount(ExecutionStatus.CANCEL_REQUESTED),
                         description: "Cancellation requested",
                         color: "has-text-warning",
                     })}
 
                     {renderMetric({
                         label: "Successful",
-                        value: executionMetrics.successful,
-                        description: "Successful executions loaded",
+                        value: getStatusCount(ExecutionStatus.SUCCESS),
+                        description: "Successfully completed",
                         color: "has-text-success",
                     })}
 
                     {renderMetric({
                         label: "Failed",
-                        value: executionMetrics.failed,
-                        description: "Failed executions loaded",
+                        value: getStatusCount(ExecutionStatus.FAILED),
+                        description: "Failed executions",
                         color: "has-text-danger",
                     })}
 
                     {renderMetric({
                         label: "Cancelled",
-                        value: executionMetrics.cancelled,
-                        description: "Cancelled executions loaded",
+                        value: getStatusCount(ExecutionStatus.CANCELLED),
+                        description: "Cancelled executions",
                         color: "has-text-grey",
                     })}
 
                     {renderMetric({
                         label: "Skipped",
-                        value: executionMetrics.skipped,
-                        description: "Skipped executions loaded",
+                        value: getStatusCount(ExecutionStatus.SKIPPED),
+                        description: "Skipped executions",
                         color: "has-text-grey",
                     })}
                 </div>
@@ -256,53 +250,72 @@ export default function ScheduledJobAnalyticsTab({
                 </h3>
 
                 <div
-                    className="box"
                     style={{
                         display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: "1rem",
+                        gap: "0.75rem",
                         flexWrap: "wrap",
-                        marginBottom: 0,
                     }}
                 >
-                    <div>
-                        <p className="heading">
-                            Total Loaded Executions
-                        </p>
+                    {renderMetric({
+                        label: "Total Executions",
+                        value: getExecutionMetric("total"),
+                        description: "All retained execution records",
+                    })}
 
-                        <p className="title is-4 mb-1">
-                            {executions.length}
-                        </p>
+                    {renderMetric({
+                        label: "Unresolved",
+                        value: getExecutionMetric("unresolved"),
+                        description: "Running or awaiting cancellation",
+                        color: "has-text-warning",
+                    })}
 
-                        <p className="is-size-7 has-text-grey">
-                            Execution records currently available
-                        </p>
-                    </div>
-
-                    <div>
-                        <p className="heading">
-                            Completed Executions
-                        </p>
-
-                        <p className="title is-4 mb-1">
-                            {executionMetrics.successful
-                                + executionMetrics.failed
-                                + executionMetrics.cancelled
-                                + executionMetrics.skipped}
-                        </p>
-
-                        <p className="is-size-7 has-text-grey">
-                            Successful, failed, cancelled, and skipped
-                        </p>
-                    </div>
+                    {renderMetric({
+                        label: "Completed",
+                        value: getExecutionMetric("completed"),
+                        description: "No longer unresolved",
+                        color: "has-text-success",
+                    })}
                 </div>
             </section>
 
+            {/* =================================================================
+                STATISTICS STATUS
+            ================================================================= */}
+
+            {executionStatisticsLoading && (
+                <p className="has-text-grey is-size-7">
+                    <span className="icon">
+                        <i className="fas fa-spinner fa-pulse" />
+                    </span>
+                    Updating execution statistics...
+                </p>
+            )}
+
+            {executionStatisticsError && (
+                <div className="notification is-danger is-light">
+                    <p className="has-text-weight-semibold">
+                        Unable to retrieve execution statistics.
+                    </p>
+
+                    <p className="is-size-7">
+                        {executionStatisticsError.message
+                            || "An unexpected error occurred while retrieving statistics."}
+                    </p>
+                </div>
+            )}
+
+            {!hasExecutionStatistics
+                && !executionStatisticsLoading
+                && !executionStatisticsError && (
+                    <p className="has-text-grey is-size-7">
+                        Execution statistics are not currently available.
+                    </p>
+                )}
+
             <p className="has-text-grey is-size-7">
-                Execution metrics are calculated from the execution
-                records currently loaded by the dashboard. They may
-                represent only a portion of the full execution history.
+                Execution metrics reflect aggregate database statistics
+                rather than the paginated execution history currently
+                loaded by the dashboard.
             </p>
         </div>
     );

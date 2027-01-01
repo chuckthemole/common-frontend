@@ -16,7 +16,7 @@ import {
 import ScheduledJobAnalyticsTab from "./tabs/scheduled-job-analytics-tab";
 import ScheduledJobInventoryTab from "./tabs/scheduled-job-inventory-tab";
 import ScheduledJobRunningExecutionsTab from "./tabs/scheduled-job-running-executions-tab";
-import ScheduledJobRecentExecutionsTab from "./tabs/scheduled-job-recent-executions-tab";
+import ScheduledJobExecutionsManagementTab from "./tabs/scheduled-job-executions-management-tab";
 import { DEFAULT_REFRESH_INTERVAL } from "../../common";
 import { DashboardHeader } from "../../dashboard-elements";
 import ScheduledJobFormModal from "./scheduled-job-form-modal";
@@ -66,6 +66,22 @@ export default function ScheduledJobDashboard({
         jobs,
         executions,
 
+        // Execution pagination
+        executionsPage,
+        executionsPageSize,
+        executionsTotalElements,
+        executionsTotalPages,
+
+        // Execution filtering
+        executionStatusFilter,
+        changeExecutionsPage,
+        changeExecutionStatusFilter,
+
+        executionStatistics,
+        executionStatisticsLoading,
+        executionStatisticsError,
+        refreshExecutionStatistics,
+
         jobsLoading,
         executionsLoading,
         mutationLoading,
@@ -79,9 +95,10 @@ export default function ScheduledJobDashboard({
         setJobEnabled,
         createJob,
         updateJob,
+        deleteJob,
 
         runJob,
-        stopExecution
+        stopExecution,
     } = useScheduledJob();
 
     // =========================================================================
@@ -101,6 +118,8 @@ export default function ScheduledJobDashboard({
     const [selectedJob, setSelectedJob] = useState(null);
 
     const [runningJobId, setRunningJobId] = useState(null);
+
+    const [resolvingExecutionId, setResolvingExecutionId] = useState(null);
 
     const jobModalId = "scheduled-job-modal";
 
@@ -265,14 +284,19 @@ export default function ScheduledJobDashboard({
             const results = await Promise.allSettled([
                 refreshJobs(),
                 refreshExecutions(),
+                refreshExecutionStatistics(),
             ]);
 
             results.forEach((result, index) => {
                 if (result.status === "rejected") {
+                    const operations = [
+                        "scheduled jobs",
+                        "execution history",
+                        "execution statistics",
+                    ];
+
                     SCOPED_LOGGER.error(
-                        index === 0
-                            ? "Failed to refresh scheduled jobs"
-                            : "Failed to refresh executions",
+                        `Failed to refresh ${operations[index]}`,
                         result.reason
                     );
                 }
@@ -284,6 +308,7 @@ export default function ScheduledJobDashboard({
     }, [
         refreshJobs,
         refreshExecutions,
+        refreshExecutionStatistics,
         SCOPED_LOGGER,
     ]);
 
@@ -410,10 +435,10 @@ export default function ScheduledJobDashboard({
     };
 
     /**
- * Immediately execute a scheduled job.
- *
- * @param {Object} job
- */
+     * Immediately execute a scheduled job.
+     *
+     * @param {Object} job
+     */
     const handleRunJob = async (job) => {
         if (!job?.id) {
             SCOPED_LOGGER.warn(
@@ -505,6 +530,18 @@ export default function ScheduledJobDashboard({
         }
     };
 
+    const handleResolveExecution = async (executionId, reason) => {
+        setResolvingExecutionId(executionId);
+
+        try {
+            // await resolveExecution(executionId, reason);
+            await deleteJob(executionId);
+            await refreshExecutions();
+        } finally {
+            setResolvingExecutionId(null);
+        }
+    };
+
     // =========================================================================
     // Tabs
     // =========================================================================
@@ -521,7 +558,9 @@ export default function ScheduledJobDashboard({
             component: (
                 <ScheduledJobAnalyticsTab
                     jobs={jobs}
-                    executions={executions}
+                    executionStatistics={executionStatistics}
+                    executionStatisticsLoading={executionStatisticsLoading}
+                    executionStatisticsError={executionStatisticsError}
                 />
             ),
         },
@@ -562,12 +601,28 @@ export default function ScheduledJobDashboard({
             key: "executions",
             label: "Recent Executions",
             component: (
-                <ScheduledJobRecentExecutionsTab
+                <ScheduledJobExecutionsManagementTab
                     executions={executions}
                     jobs={jobs}
+                    executionStatistics={executionStatistics}
+
+                    executionsPage={executionsPage}
+                    executionsPageSize={executionsPageSize}
+                    executionsTotalPages={executionsTotalPages}
+                    executionsTotalElements={executionsTotalElements}
+                    executionStatusFilter={executionStatusFilter}
+
                     executionsLoading={executionsLoading}
                     executionsError={executionsError}
-                    maxExecutions={maxExecutions}
+
+                    onPageChange={changeExecutionsPage}
+                    onStatusFilterChange={changeExecutionStatusFilter}
+
+                    onStopExecution={handleStopExecution}
+                    onResolveExecution={handleResolveExecution}
+
+                    stoppingExecutionId={stoppingExecutionId}
+                    resolvingExecutionId={resolvingExecutionId}
                 />
             ),
         },

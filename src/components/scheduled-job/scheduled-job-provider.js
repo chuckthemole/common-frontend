@@ -13,6 +13,8 @@ import logger, {
 import ScheduledJobContext from "./scheduled-job-context";
 import { ScheduledJobService } from "./scheduled-job-service";
 
+const DEFAULT_EXECUTIONS_PAGE_SIZE = 15;
+
 /**
  * Scheduled-job provider.
  *
@@ -42,8 +44,19 @@ export default function ScheduledJobProvider({
     // State
     // =========================================================================
 
-    const [jobs, setJobs] = useState([]);
     const [executions, setExecutions] = useState([]);
+
+    const [executionsPage, setExecutionsPage] = useState(0);
+    const [executionsPageSize, setExecutionsPageSize] = useState(
+        DEFAULT_EXECUTIONS_PAGE_SIZE
+    );
+    const [executionsTotalElements, setExecutionsTotalElements] = useState(0);
+    const [executionsTotalPages, setExecutionsTotalPages] = useState(0);
+
+    // null means all execution statuses.
+    const [executionStatusFilter, setExecutionStatusFilter] = useState(null);
+
+    const [jobs, setJobs] = useState([]);
 
     const [jobsLoading, setJobsLoading] = useState(false);
     const [executionsLoading, setExecutionsLoading] = useState(false);
@@ -52,6 +65,10 @@ export default function ScheduledJobProvider({
     const [jobsError, setJobsError] = useState(null);
     const [executionsError, setExecutionsError] = useState(null);
     const [mutationError, setMutationError] = useState(null);
+
+    const [executionStatistics, setExecutionStatistics] = useState(null);
+    const [executionStatisticsLoading, setExecutionStatisticsLoading] = useState(false);
+    const [executionStatisticsError, setExecutionStatisticsError] = useState(null);
 
     // =========================================================================
     // Request Tracking
@@ -62,6 +79,8 @@ export default function ScheduledJobProvider({
      */
     const jobsRequestId = useRef(0);
     const executionsRequestId = useRef(0);
+    const executionStatisticsRequestId = useRef(0);
+    const refreshExecutionsRef = useRef(null);
 
     // =========================================================================
     // Service
@@ -184,8 +203,8 @@ export default function ScheduledJobProvider({
     }, [scheduledJobService, refreshJobs, SCOPED_LOGGER]);
 
     /**
- * Update a scheduled job.
- */
+     * Update a scheduled job.
+     */
     const updateJob = useCallback(async (id, data) => {
 
         SCOPED_LOGGER.debug("Provider received scheduled-job update", {
@@ -361,6 +380,219 @@ export default function ScheduledJobProvider({
     // =========================================================================
 
     /**
+     * Fetch a page of scheduled-job execution history.
+     *
+     * Supports server-side pagination, sorting, and status filtering.
+     *
+     * @param {Object} options Optional pagination/filter overrides.
+     * @returns {Promise<Object>} Spring Data Page response.
+     */
+    const refreshExecutions = useCallback(async (options = {}) => {
+
+        const requestId = ++executionsRequestId.current;
+
+        const requestOptions = {
+            page: options.page ?? executionsPage,
+            size: options.size ?? executionsPageSize,
+            sort: options.sort ?? "startedAt,desc",
+            status: options.status !== undefined
+                ? options.status
+                : executionStatusFilter,
+        };
+
+        setExecutionsLoading(true);
+        setExecutionsError(null);
+
+        try {
+
+            SCOPED_LOGGER.debug(
+                "Fetching scheduled-job executions",
+                { options: requestOptions }
+            );
+
+            let result = await scheduledJobService.getAllExecutions(
+                requestOptions
+            );
+
+            // If the result set shrank, the requested page may no longer exist.
+            // Move to the last valid page and fetch it instead.
+            const lastValidPage = Math.max(0, result.totalPages - 1);
+
+            if (
+                requestId === executionsRequestId.current &&
+                requestOptions.page > lastValidPage
+            ) {
+                SCOPED_LOGGER.debug(
+                    "Requested execution page is out of range; correcting pagination",
+                    {
+                        requestedPage: requestOptions.page,
+                        correctedPage: lastValidPage,
+                        totalPages: result.totalPages,
+                    }
+                );
+
+                setExecutionsPage(lastValidPage);
+
+                result = await scheduledJobService.getAllExecutions({
+                    ...requestOptions,
+                    page: lastValidPage,
+                });
+            }
+
+            if (requestId === executionsRequestId.current) {
+                setExecutions(result.content);
+
+                setExecutionsPage(result.number);
+                setExecutionsPageSize(result.size);
+
+                setExecutionsTotalElements(result.totalElements);
+                setExecutionsTotalPages(result.totalPages);
+            }
+
+            return result;
+
+        } catch (error) {
+
+            SCOPED_LOGGER.error(
+                "Failed to fetch scheduled-job executions",
+                error
+            );
+
+            if (requestId === executionsRequestId.current) {
+                setExecutionsError(error);
+            }
+
+            throw error;
+
+        } finally {
+
+            if (requestId === executionsRequestId.current) {
+                setExecutionsLoading(false);
+            }
+        }
+
+    }, [
+        scheduledJobService,
+        SCOPED_LOGGER,
+        executionsPage,
+        executionsPageSize,
+        executionStatusFilter,
+    ]);
+
+    refreshExecutionsRef.current = refreshExecutions;
+
+    /**
+     * Change the current execution-history page.
+     *
+     * @param {number} page Zero-indexed page number.
+     */
+    const changeExecutionsPage = useCallback(async (page) => {
+
+        if (!Number.isInteger(page) || page < 0) {
+            throw new Error("Execution page must be a non-negative integer.");
+        }
+
+        setExecutionsPage(page);
+
+        return refreshExecutions({ page });
+
+    }, [refreshExecutions]);
+
+    /**
+     * Change the execution-history status filter.
+     *
+     * Resets pagination to the first page because the result set has changed.
+     *
+     * @param {string|null} status Execution status, or null for all statuses.
+     */
+    const changeExecutionStatusFilter = useCallback(async (status) => {
+
+        setExecutionStatusFilter(status);
+        setExecutionsPage(0);
+
+        return refreshExecutions({
+            page: 0,
+            status,
+        });
+
+    }, [refreshExecutions]);
+
+    /**
+     * Change the number of executions displayed per page.
+     *
+     * Resets pagination to the first page.
+     *
+     * @param {number} size Number of records per page.
+     */
+    const changeExecutionsPageSize = useCallback(async (size) => {
+
+        if (!Number.isInteger(size) || size <= 0) {
+            throw new Error("Execution page size must be a positive integer.");
+        }
+
+        setExecutionsPageSize(size);
+        setExecutionsPage(0);
+
+        return refreshExecutions({
+            page: 0,
+            size,
+        });
+
+    }, [refreshExecutions]);
+
+    /**
+     * Fetch aggregate execution statistics.
+     *
+     * Unlike execution history, these statistics represent all
+     * execution records retained in the database.
+     *
+     * @returns {Promise<Object>} Execution statistics
+     */
+    const refreshExecutionStatistics = useCallback(async () => {
+
+        const requestId = ++executionStatisticsRequestId.current;
+
+        setExecutionStatisticsLoading(true);
+        setExecutionStatisticsError(null);
+
+        try {
+
+            SCOPED_LOGGER.debug(
+                "Fetching scheduled-job execution statistics"
+            );
+
+            const statistics =
+                await scheduledJobService.getExecutionStatistics();
+
+            if (requestId === executionStatisticsRequestId.current) {
+                setExecutionStatistics(statistics);
+            }
+
+            return statistics;
+
+        } catch (error) {
+
+            SCOPED_LOGGER.error(
+                "Failed to fetch scheduled-job execution statistics",
+                error
+            );
+
+            if (requestId === executionStatisticsRequestId.current) {
+                setExecutionStatisticsError(error);
+            }
+
+            throw error;
+
+        } finally {
+
+            if (requestId === executionStatisticsRequestId.current) {
+                setExecutionStatisticsLoading(false);
+            }
+        }
+
+    }, [scheduledJobService, SCOPED_LOGGER]);
+
+    /**
      * Manually trigger a scheduled job.
      *
      * This requests immediate execution regardless of the job's
@@ -389,7 +621,10 @@ export default function ScheduledJobProvider({
             const result = await scheduledJobService.runJob(jobId);
 
             try {
-                await refreshExecutions();
+                await Promise.all([
+                    refreshExecutionsRef.current?.(),
+                    refreshExecutionStatistics(),
+                ]);
             } catch (refreshError) {
                 SCOPED_LOGGER.warn(
                     "Job triggered, but execution history could not be refreshed",
@@ -414,7 +649,7 @@ export default function ScheduledJobProvider({
             setMutationLoading(false);
         }
 
-    }, [scheduledJobService, refreshExecutions, SCOPED_LOGGER]);
+    }, [scheduledJobService, refreshExecutionStatistics, SCOPED_LOGGER]);
 
     /**
      * Request cancellation of a running scheduled-job execution.
@@ -446,7 +681,10 @@ export default function ScheduledJobProvider({
             );
 
             try {
-                await refreshExecutions();
+                await Promise.all([
+                    refreshExecutionsRef.current?.(),
+                    refreshExecutionStatistics(),
+                ]);
             } catch (refreshError) {
                 SCOPED_LOGGER.warn(
                     "Execution cancellation requested, but execution history could not be refreshed",
@@ -471,55 +709,7 @@ export default function ScheduledJobProvider({
             setMutationLoading(false);
         }
 
-    }, [scheduledJobService, refreshExecutions, SCOPED_LOGGER]);
-
-    /**
-     * Fetch execution history.
-     */
-    const refreshExecutions = useCallback(async (options = {}) => {
-
-        const requestId = ++executionsRequestId.current;
-
-        setExecutionsLoading(true);
-        setExecutionsError(null);
-
-        try {
-
-            SCOPED_LOGGER.debug(
-                "Fetching scheduled-job executions",
-                { options }
-            );
-
-            const nextExecutions =
-                await scheduledJobService.getAllExecutions(options);
-
-            if (requestId === executionsRequestId.current) {
-                setExecutions(nextExecutions);
-            }
-
-            return nextExecutions;
-
-        } catch (error) {
-
-            SCOPED_LOGGER.error(
-                "Failed to fetch scheduled-job executions",
-                error
-            );
-
-            if (requestId === executionsRequestId.current) {
-                setExecutionsError(error);
-            }
-
-            throw error;
-
-        } finally {
-
-            if (requestId === executionsRequestId.current) {
-                setExecutionsLoading(false);
-            }
-        }
-
-    }, [scheduledJobService, SCOPED_LOGGER]);
+    }, [scheduledJobService, refreshExecutionStatistics, SCOPED_LOGGER]);
 
     /**
      * Fetch an individual execution.
@@ -547,7 +737,10 @@ export default function ScheduledJobProvider({
             const result = await scheduledJobService.createExecution(data);
 
             try {
-                await refreshExecutions();
+                await Promise.all([
+                    refreshExecutionsRef.current?.(),
+                    refreshExecutionStatistics(),
+                ]);
             } catch (refreshError) {
                 SCOPED_LOGGER.warn(
                     "Execution created, but execution history could not be refreshed",
@@ -572,7 +765,7 @@ export default function ScheduledJobProvider({
             setMutationLoading(false);
         }
 
-    }, [scheduledJobService, refreshExecutions, SCOPED_LOGGER]);
+    }, [scheduledJobService, refreshExecutionStatistics, SCOPED_LOGGER]);
 
     // =========================================================================
     // Initialization
@@ -584,28 +777,30 @@ export default function ScheduledJobProvider({
             return undefined;
         }
 
-        let active = true;
-
         refreshJobs().catch(() => {
             // Error is exposed through jobsError.
         });
 
-        refreshExecutions().catch(() => {
+        refreshExecutionsRef.current?.().catch(() => {
             // Error is exposed through executionsError.
+        });
+
+        refreshExecutionStatistics().catch(() => {
+            // Error is exposed through executionStatisticsError.
         });
 
         return () => {
 
-            active = false;
-
-            // Invalidate outstanding requests.
-            if (!active) {
-                jobsRequestId.current += 1;
-                executionsRequestId.current += 1;
-            }
+            jobsRequestId.current += 1;
+            executionsRequestId.current += 1;
+            executionStatisticsRequestId.current += 1;
         };
 
-    }, [autoFetch, refreshJobs, refreshExecutions]);
+    }, [
+        autoFetch,
+        refreshJobs,
+        refreshExecutionStatistics,
+    ]);
 
     // =========================================================================
     // Context Value
@@ -646,10 +841,30 @@ export default function ScheduledJobProvider({
         getExecution,
         refreshExecutions,
 
+        // Execution pagination
+        executionsPage,
+        executionsPageSize,
+        executionsTotalElements,
+        executionsTotalPages,
+
+        // Execution filtering
+        executionStatusFilter,
+
+        // Execution pagination/filter handlers
+        changeExecutionsPage,
+        changeExecutionsPageSize,
+        changeExecutionStatusFilter,
+
         // Execution mutations
         createExecution,
         runJob,
         stopExecution,
+
+        // Execution statistics
+        executionStatistics,
+        executionStatisticsLoading,
+        executionStatisticsError,
+        refreshExecutionStatistics,
 
     }), [
         jobs,
@@ -668,6 +883,18 @@ export default function ScheduledJobProvider({
         deleteJob,
         getExecution,
         refreshExecutions,
+        executionsPage,
+        executionsPageSize,
+        executionsTotalElements,
+        executionsTotalPages,
+        executionStatusFilter,
+        changeExecutionsPage,
+        changeExecutionsPageSize,
+        changeExecutionStatusFilter,
+        executionStatistics,
+        executionStatisticsLoading,
+        executionStatisticsError,
+        refreshExecutionStatistics,
         createExecution,
         runJob,
         stopExecution,

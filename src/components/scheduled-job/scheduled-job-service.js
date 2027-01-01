@@ -27,6 +27,7 @@ const DEFAULT_ENDPOINTS = Object.freeze({
     // Scheduled-job executions
     listExecutions: null,
     getExecution: null,
+    getExecutionStatistics: null,
     createExecution: null,
     runJob: null,
     stopExecution: null,
@@ -229,6 +230,64 @@ export class ScheduledJobService {
     }
 
     /**
+     * Delete an existing scheduled job.
+     *
+     * @param {string} id
+     * @returns {Promise<*>}
+     */
+    async delete(id) {
+
+        if (!id) {
+            throw new Error(
+                `${SERVICE_NAME}: Cannot delete a scheduled job without an ID.`
+            );
+        }
+
+        const api = this.getApi();
+
+        const url = resolveEndpoint(
+            this.endpoints.deleteJob,
+            { id },
+            "deleteJob",
+            SERVICE_NAME
+        );
+
+        logger.debug(`${PREFIX} Deleting scheduled job`, {
+            id,
+            url,
+        });
+
+        try {
+
+            const response = await api.delete(url);
+
+            logger.debug(`${PREFIX} Scheduled job deleted`, {
+                id,
+                url,
+                status: response?.status,
+            });
+
+            // A successful DELETE may return HTTP 204 with no response body.
+            return extractData(response) ?? null;
+
+        } catch (error) {
+
+            logger.error(
+                `${PREFIX} Failed to delete scheduled job`,
+                {
+                    id,
+                    url,
+                    message: error?.message,
+                    status: error?.response?.status,
+                    responseData: error?.response?.data,
+                }
+            );
+
+            throw error;
+        }
+    }
+
+    /**
      * Enable or disable an existing scheduled job.
      *
      * @param {string} id
@@ -295,6 +354,20 @@ export class ScheduledJobService {
     // Scheduled Job Executions
     // =========================================================================
 
+
+    /**
+     * Retrieve a paginated list of scheduled-job executions.
+     *
+     * Supports optional server-side filtering and sorting.
+     *
+     * @param {Object} options
+     * @param {number} options.page Zero-indexed page number.
+     * @param {number} options.size Number of records per page.
+     * @param {string} options.status Optional execution status filter.
+     * @param {string|string[]} options.sort Optional Spring Data sort.
+     *
+     * @returns {Promise<Object>} Spring Data Page response.
+     */
     async getAllExecutions(options = {}) {
 
         const api = this.getApi();
@@ -306,17 +379,64 @@ export class ScheduledJobService {
             SERVICE_NAME
         );
 
+        // Remove undefined values so Axios only sends configured parameters.
+        const params = Object.fromEntries(
+            Object.entries(options).filter(
+                ([, value]) => value !== undefined && value !== null && value !== ""
+            )
+        );
+
         logger.debug(`${PREFIX} Fetching scheduled-job executions`, {
             url,
+            params,
         });
 
-        const response = await api.get(url, { params: options });
+        try {
 
-        return extractArray(
-            response,
-            ["executions", "items", "content"],
-            SERVICE_NAME
-        );
+            const response = await api.get(url, { params });
+
+            // Spring Data Page responses must retain their pagination metadata.
+            const data = extractData(response);
+
+            if (!data || !Array.isArray(data.content)) {
+                throw new Error(
+                    `${SERVICE_NAME}: Expected a paginated execution response with a content array.`
+                );
+            }
+
+            const result = {
+                content: data.content,
+                totalElements: data.totalElements ?? 0,
+                totalPages: data.totalPages ?? 0,
+                number: data.number ?? 0,
+                size: data.size ?? params.size ?? 15,
+                first: data.first ?? true,
+                last: data.last ?? true,
+                empty: data.empty ?? data.content.length === 0,
+            };
+
+            logger.debug(`${PREFIX} Execution page retrieved`, {
+                returned: result.content.length,
+                totalElements: result.totalElements,
+                totalPages: result.totalPages,
+                page: result.number,
+                size: result.size,
+            });
+
+            return result;
+
+        } catch (error) {
+
+            logger.error(`${PREFIX} Failed to fetch scheduled-job executions`, {
+                url,
+                params,
+                message: error?.message,
+                status: error?.response?.status,
+                responseData: error?.response?.data,
+            });
+
+            throw error;
+        }
     }
 
     async getExecution(id) {
@@ -333,6 +453,26 @@ export class ScheduledJobService {
         logger.debug(`${PREFIX} Fetching execution`, { id, url });
 
         return extractData(await api.get(url));
+    }
+
+    async getExecutionStatistics() {
+
+        const api = this.getApi();
+
+        const url = resolveEndpoint(
+            this.endpoints.getExecutionStatistics,
+            {},
+            "getExecutionStatistics",
+            SERVICE_NAME
+        );
+
+        logger.debug(`${PREFIX} Fetching execution statistics`, {
+            url,
+        });
+
+        const response = await api.get(url);
+
+        return extractData(response);
     }
 
     /**
