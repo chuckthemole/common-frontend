@@ -11,7 +11,8 @@ import logger, {
 import useScheduledJob from "../useScheduledJob";
 import {
     Tabs,
-    useRumpusModal
+    useRumpusModal,
+    useToast,
 } from "../../ui";
 import ScheduledJobAnalyticsTab from "./tabs/scheduled-job-analytics-tab";
 import ScheduledJobInventoryTab from "./tabs/scheduled-job-inventory-tab";
@@ -58,6 +59,14 @@ export default function ScheduledJobDashboard({
         logger
     );
 
+    const toast = useToast();
+
+    const toastOptions = {
+        position: "bottom-center",
+        width: "full",
+        duration: 5000,
+    };
+
     // =========================================================================
     // Provider
     // =========================================================================
@@ -88,7 +97,6 @@ export default function ScheduledJobDashboard({
 
         jobsError,
         executionsError,
-        mutationError,
 
         refreshJobs,
         refreshExecutions,
@@ -205,6 +213,11 @@ export default function ScheduledJobDashboard({
                 }
             );
 
+            toast.error(
+                `Job creation failed: ${error?.message ?? "Unexpected error."}`,
+                toastOptions
+            );
+
             throw error;
         }
     };
@@ -262,6 +275,11 @@ export default function ScheduledJobDashboard({
                     jobKey: payload.jobKey,
                     error,
                 }
+            );
+
+            toast.error(
+                `Job update failed: ${error?.message ?? "Unexpected error."}`,
+                toastOptions
             );
 
             throw error;
@@ -419,6 +437,11 @@ export default function ScheduledJobDashboard({
                 }
             );
 
+            toast.success(
+                `Job "${job.name}" ${enabled ? "enabled" : "disabled"} successfully.`,
+                toastOptions
+            );
+
         } catch (err) {
             SCOPED_LOGGER.error(
                 "Failed to update scheduled job",
@@ -427,6 +450,11 @@ export default function ScheduledJobDashboard({
                     enabled,
                     error: err,
                 }
+            );
+
+            toast.error(
+                `Job update failed: ${err?.message ?? "Unexpected error."}`,
+                toastOptions
             );
 
         } finally {
@@ -470,6 +498,11 @@ export default function ScheduledJobDashboard({
                 }
             );
 
+            toast.success(
+                `Job "${job.name}" started successfully.`,
+                toastOptions
+            );
+
             await refreshExecutions();
 
             return execution;
@@ -484,6 +517,11 @@ export default function ScheduledJobDashboard({
                 }
             );
 
+            toast.error(
+                `Failed to start job: ${error?.message ?? "Unexpected error."}`,
+                toastOptions
+            );
+
             throw error;
 
         } finally {
@@ -491,36 +529,50 @@ export default function ScheduledJobDashboard({
         }
     };
 
-    const handleStopExecution = async (execution) => {
-        if (!execution?.id) {
+    /**
+ * Request cancellation of a running execution.
+ *
+ * @param {string} executionId
+ */
+    const handleStopExecution = async (executionId) => {
+        if (!executionId) {
             SCOPED_LOGGER.warn(
                 "Cannot stop execution: execution ID is missing",
-                execution
+                { executionId }
             );
+
             return;
         }
 
         SCOPED_LOGGER.info(
             "Requesting scheduled job execution cancellation",
-            {
-                executionId: execution.id,
-                jobKey: execution.jobKey,
-            }
+            { executionId }
         );
 
-        setStoppingExecutionId(execution.id);
+        setStoppingExecutionId(executionId);
 
         try {
-            await stopExecution(execution.id);
+            await stopExecution(executionId);
+
             await refreshExecutions();
+
+            toast.success(
+                "Execution cancellation requested successfully.",
+                toastOptions
+            );
 
         } catch (error) {
             SCOPED_LOGGER.error(
                 "Failed to stop scheduled job execution",
                 {
-                    executionId: execution.id,
+                    executionId,
                     error,
                 }
+            );
+
+            toast.error(
+                `Execution cancellation failed: ${error?.message ?? "Unexpected error."}`,
+                toastOptions
             );
 
             throw error;
@@ -534,9 +586,27 @@ export default function ScheduledJobDashboard({
         setResolvingExecutionId(executionId);
 
         try {
-            // await resolveExecution(executionId, reason);
-            await deleteJob(executionId);
-            await refreshExecutions();
+            throw new Error(
+                "Execution resolution has not yet been connected to the backend."
+            );
+
+        } catch (error) {
+            SCOPED_LOGGER.error(
+                "Failed to resolve scheduled job execution",
+                {
+                    executionId,
+                    reason,
+                    error,
+                }
+            );
+
+            toast.error(
+                `Execution resolution failed: ${error.message}`,
+                toastOptions
+            );
+
+            throw error;
+
         } finally {
             setResolvingExecutionId(null);
         }
@@ -692,19 +762,6 @@ export default function ScheduledJobDashboard({
                 layout="horizontal"
                 variant="is-toggle"
             />
-
-            {
-                mutationError && (
-                    <div className="notification is-danger is-light">
-                        <strong>Job update failed.</strong>
-
-                        <p>
-                            {mutationError.message ??
-                                String(mutationError)}
-                        </p>
-                    </div>
-                )
-            }
 
             <ScheduledJobFormModal
                 isOpen={createJobModalIsOpen}

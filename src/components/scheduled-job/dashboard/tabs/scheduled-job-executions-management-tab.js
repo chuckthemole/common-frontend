@@ -1,3 +1,4 @@
+
 import React, {
     useMemo,
     useState,
@@ -19,6 +20,48 @@ import {
 
 import logger, { useScopedLogger } from "../../../../logger";
 
+// =============================================================================
+// Constants
+// =============================================================================
+
+const DEFAULT_RESOLUTION_REASON =
+    "Execution was found in a stale or unresponsive state.";
+
+const EXECUTION_FILTERS = [
+    {
+        value: "ALL",
+        label: "All",
+    },
+    {
+        value: ExecutionStatus.RUNNING,
+        label: "Running",
+    },
+    {
+        value: ExecutionStatus.CANCEL_REQUESTED,
+        label: "Cancel Requested",
+    },
+    {
+        value: ExecutionStatus.FAILED,
+        label: "Failed",
+    },
+    {
+        value: ExecutionStatus.CANCELLED,
+        label: "Cancelled",
+    },
+    {
+        value: ExecutionStatus.SUCCESS,
+        label: "Success",
+    },
+    {
+        value: ExecutionStatus.SKIPPED,
+        label: "Skipped",
+    },
+];
+
+// =============================================================================
+// ScheduledJobExecutionsManagementTab
+// =============================================================================
+
 /**
  * ScheduledJobExecutionsManagementTab
  * -----------------------------------------------------------------------------
@@ -31,12 +74,12 @@ import logger, { useScopedLogger } from "../../../../logger";
  * - Request page and status-filter changes from the parent dashboard.
  * - Display expanded execution details.
  * - Request cancellation of running executions.
- * - Request administrative resolution of stale executions.
+ * - Request administrative resolution of unresolved executions.
  *
- * Data retrieval and API mutations are managed by the parent dashboard
- * and ScheduledJobProvider.
+ * Data retrieval, API mutations, and user-facing toast notifications
+ * are managed by the parent dashboard and ScheduledJobProvider.
  *
- * This component does not perform API requests directly.
+ * This component is presentational and does not perform API requests.
  *
  * @param {Object} props
  * @param {Array} props.executions Current page of execution records
@@ -51,8 +94,8 @@ import logger, { useScopedLogger } from "../../../../logger";
  * @param {Error|string|null} props.executionsError
  * @param {Function} props.onPageChange
  * @param {Function} props.onStatusFilterChange
- * @param {Function} props.onStopExecution
- * @param {Function} props.onResolveExecution
+ * @param {Function} props.onStopExecution Receives an execution ID
+ * @param {Function} props.onResolveExecution Receives ID and reason
  * @param {string|null} props.stoppingExecutionId
  * @param {string|null} props.resolvingExecutionId
  * @returns {JSX.Element}
@@ -82,7 +125,6 @@ export default function ScheduledJobExecutionsManagementTab({
     stoppingExecutionId = null,
     resolvingExecutionId = null,
 }) {
-
     const SCOPED_LOGGER = useScopedLogger(
         "ScheduledJobExecutionsManagementTab",
         logger
@@ -95,17 +137,19 @@ export default function ScheduledJobExecutionsManagementTab({
     const [expandedExecutionId, setExpandedExecutionId] = useState(null);
 
     const [resolvingTargetId, setResolvingTargetId] = useState(null);
+
     const [resolutionReason, setResolutionReason] = useState("");
 
-    const [actionError, setActionError] = useState(null);
+    // =========================================================================
+    // Derived State
+    // =========================================================================
 
-    // The provider owns the filter state.
-    // null represents all execution statuses.
+    /**
+     * The provider owns the filter state.
+     *
+     * null represents all execution statuses.
+     */
     const statusFilter = executionStatusFilter ?? "ALL";
-
-    // =========================================================================
-    // Derived Data
-    // =========================================================================
 
     /**
      * Index jobs by ID and job key for efficient execution lookups.
@@ -127,7 +171,7 @@ export default function ScheduledJobExecutionsManagementTab({
     }, [jobs]);
 
     /**
-     * Associate the current page's executions with their job definitions.
+     * Associate current-page executions with their job definitions.
      *
      * Pagination and sorting are handled by the backend.
      */
@@ -179,17 +223,24 @@ export default function ScheduledJobExecutionsManagementTab({
      * Spring Data pages are zero-indexed.
      */
     const recordRange = useMemo(() => {
-        if (executionsTotalElements === 0 || executions.length === 0) {
+        if (
+            executionsTotalElements === 0 ||
+            executions.length === 0
+        ) {
             return {
                 start: 0,
                 end: 0,
             };
         }
 
+        const start =
+            executionsPage * executionsPageSize + 1;
+
         return {
-            start: executionsPage * executionsPageSize + 1,
+            start,
             end: Math.min(
-                executionsPage * executionsPageSize + executions.length,
+                executionsPage * executionsPageSize +
+                executions.length,
                 executionsTotalElements
             ),
         };
@@ -205,14 +256,22 @@ export default function ScheduledJobExecutionsManagementTab({
     // =========================================================================
 
     /**
-     * Determine whether an execution can be administratively resolved.
-     *
-     * Only unresolved executions should be eligible.
+     * Determine whether an execution is unresolved.
      */
     const canResolveExecution = (execution) => {
         return (
             execution.status === ExecutionStatus.RUNNING ||
             execution.status === ExecutionStatus.CANCEL_REQUESTED
+        );
+    };
+
+    /**
+     * Determine whether an execution is currently undergoing an action.
+     */
+    const isExecutionBusy = (executionId) => {
+        return (
+            stoppingExecutionId === executionId ||
+            resolvingExecutionId === executionId
         );
     };
 
@@ -236,7 +295,6 @@ export default function ScheduledJobExecutionsManagementTab({
         setExpandedExecutionId(null);
         setResolvingTargetId(null);
         setResolutionReason("");
-        setActionError(null);
     };
 
     // =========================================================================
@@ -246,7 +304,7 @@ export default function ScheduledJobExecutionsManagementTab({
     /**
      * Handle a status-filter change.
      *
-     * The provider owns the filter state and resets pagination to page zero.
+     * The provider owns filter state and resets pagination to page zero.
      */
     const handleStatusFilterChange = (nextStatus) => {
         const normalizedStatus =
@@ -258,7 +316,11 @@ export default function ScheduledJobExecutionsManagementTab({
 
         clearSelection();
 
-        SCOPED_LOGGER.info("Status filter changed", { normalizedStatus });
+        SCOPED_LOGGER.info(
+            "Execution status filter changed",
+            { normalizedStatus }
+        );
+
         onStatusFilterChange?.(normalizedStatus);
     };
 
@@ -282,6 +344,11 @@ export default function ScheduledJobExecutionsManagementTab({
 
         clearSelection();
 
+        SCOPED_LOGGER.debug(
+            "Execution history page changed",
+            { nextPage }
+        );
+
         onPageChange?.(nextPage);
     };
 
@@ -292,25 +359,38 @@ export default function ScheduledJobExecutionsManagementTab({
     /**
      * Request cancellation of a running execution.
      *
-     * The dashboard/provider owns the API operation.
+     * The dashboard/provider owns the API operation and toast notification.
+     *
+     * The callback receives the execution ID, not the execution object.
      */
     const handleStopExecution = async (execution) => {
         if (
             !onStopExecution ||
-            !execution?.id
+            !execution?.id ||
+            execution.status !== ExecutionStatus.RUNNING ||
+            isExecutionBusy(execution.id)
         ) {
             return;
         }
 
-        setActionError(null);
-
         try {
-            await onStopExecution(execution.id);
-        } catch (error) {
-            setActionError(
-                error?.message ??
-                "Failed to request execution cancellation."
+            SCOPED_LOGGER.info(
+                "Requesting execution cancellation",
+                { executionId: execution.id }
             );
+
+            await onStopExecution(execution.id);
+
+        } catch (error) {
+            SCOPED_LOGGER.error(
+                "Failed to request execution cancellation",
+                {
+                    executionId: execution.id,
+                    error,
+                }
+            );
+
+            // The dashboard owns user-facing error notifications.
         }
     };
 
@@ -318,16 +398,22 @@ export default function ScheduledJobExecutionsManagementTab({
      * Open the administrative resolution form.
      */
     const handleOpenResolution = (execution) => {
-        if (!execution?.id || !canResolveExecution(execution)) {
+        if (
+            !onResolveExecution ||
+            !execution?.id ||
+            !canResolveExecution(execution) ||
+            isExecutionBusy(execution.id)
+        ) {
             return;
         }
 
-        setActionError(null);
         setExpandedExecutionId(null);
         setResolvingTargetId(execution.id);
+        setResolutionReason(DEFAULT_RESOLUTION_REASON);
 
-        setResolutionReason(
-            "Execution was found in a stale or unresponsive state."
+        SCOPED_LOGGER.info(
+            "Opened execution resolution form",
+            { executionId: execution.id }
         );
     };
 
@@ -337,38 +423,55 @@ export default function ScheduledJobExecutionsManagementTab({
     const handleCancelResolution = () => {
         setResolvingTargetId(null);
         setResolutionReason("");
-        setActionError(null);
     };
 
     /**
      * Submit an administrative resolution request.
+     *
+     * The dashboard/provider owns the API operation and toast notification.
      */
     const handleResolveExecution = async (execution) => {
+        const reason = resolutionReason.trim();
+
         if (
             !onResolveExecution ||
             !execution?.id ||
             !canResolveExecution(execution) ||
-            !resolutionReason.trim()
+            !reason ||
+            isExecutionBusy(execution.id)
         ) {
             return;
         }
 
-        setActionError(null);
-
         try {
+            SCOPED_LOGGER.info(
+                "Requesting administrative execution resolution",
+                {
+                    executionId: execution.id,
+                    reason,
+                }
+            );
+
             await onResolveExecution(
                 execution.id,
-                resolutionReason.trim()
+                reason
             );
 
             setResolvingTargetId(null);
             setResolutionReason("");
 
         } catch (error) {
-            setActionError(
-                error?.message ??
-                "Failed to resolve execution."
+            SCOPED_LOGGER.error(
+                "Failed to resolve scheduled job execution",
+                {
+                    executionId: execution.id,
+                    reason,
+                    error,
+                }
             );
+
+            // Keep the form open so the user can review or retry.
+            // The dashboard owns user-facing error notifications.
         }
     };
 
@@ -387,32 +490,54 @@ export default function ScheduledJobExecutionsManagementTab({
                         <div className="columns is-multiline is-mobile">
 
                             <div className="column is-6">
-                                <p className="heading">Execution ID</p>
-                                <code>{execution.id ?? "—"}</code>
+                                <p className="heading">
+                                    Execution ID
+                                </p>
+
+                                <code>
+                                    {execution.id ?? "—"}
+                                </code>
                             </div>
 
                             <div className="column is-6">
-                                <p className="heading">Job ID</p>
-                                <code>{execution.jobId ?? "—"}</code>
+                                <p className="heading">
+                                    Job ID
+                                </p>
+
+                                <code>
+                                    {execution.jobId ?? "—"}
+                                </code>
                             </div>
 
                             <div className="column is-6">
-                                <p className="heading">Started</p>
+                                <p className="heading">
+                                    Started
+                                </p>
+
                                 {formatTimestamp(execution.startedAt)}
                             </div>
 
                             <div className="column is-6">
-                                <p className="heading">Completed</p>
+                                <p className="heading">
+                                    Completed
+                                </p>
+
                                 {formatTimestamp(execution.completedAt)}
                             </div>
 
                             <div className="column is-6">
-                                <p className="heading">Duration</p>
+                                <p className="heading">
+                                    Duration
+                                </p>
+
                                 {formatDuration(execution.durationMs)}
                             </div>
 
                             <div className="column is-6">
-                                <p className="heading">Status</p>
+                                <p className="heading">
+                                    Status
+                                </p>
+
                                 {renderExecutionStatus(execution.status)}
                             </div>
                         </div>
@@ -562,6 +687,9 @@ export default function ScheduledJobExecutionsManagementTab({
         const isResolving =
             resolvingExecutionId === execution.id;
 
+        const isBusy =
+            isStopping || isResolving;
+
         const canStop =
             execution.status === ExecutionStatus.RUNNING &&
             typeof onStopExecution === "function";
@@ -607,7 +735,11 @@ export default function ScheduledJobExecutionsManagementTab({
                             <button
                                 type="button"
                                 className="button is-light"
-                                disabled={isResolving}
+                                disabled={isBusy}
+                                aria-expanded={isExpanded}
+                                aria-label={
+                                    `${isExpanded ? "Hide" : "View"} details for execution ${execution.id}`
+                                }
                                 onClick={() => {
                                     setExpandedExecutionId(
                                         isExpanded
@@ -713,7 +845,10 @@ export default function ScheduledJobExecutionsManagementTab({
 
                 <ul className="pagination-list">
                     <li>
-                        <span className="pagination-link is-current">
+                        <span
+                            className="pagination-link is-current"
+                            aria-current="page"
+                        >
                             Page {executionsPage + 1} of {executionsTotalPages}
                         </span>
                     </li>
@@ -723,39 +858,8 @@ export default function ScheduledJobExecutionsManagementTab({
     };
 
     // =========================================================================
-    // Render Configuration
+    // Error Handling
     // =========================================================================
-
-    const filters = [
-        {
-            value: "ALL",
-            label: "All",
-        },
-        {
-            value: ExecutionStatus.RUNNING,
-            label: "Running",
-        },
-        {
-            value: ExecutionStatus.CANCEL_REQUESTED,
-            label: "Cancel Requested",
-        },
-        {
-            value: ExecutionStatus.FAILED,
-            label: "Failed",
-        },
-        {
-            value: ExecutionStatus.CANCELLED,
-            label: "Cancelled",
-        },
-        {
-            value: ExecutionStatus.SUCCESS,
-            label: "Success",
-        },
-        {
-            value: ExecutionStatus.SKIPPED,
-            label: "Skipped",
-        },
-    ];
 
     const errorMessage = executionsError instanceof Error
         ? executionsError.message
@@ -797,25 +901,6 @@ export default function ScheduledJobExecutionsManagementTab({
             </div>
 
             {/* =============================================================
-                Action Error
-            ============================================================= */}
-
-            {actionError && (
-                <div className="notification is-danger is-light mt-3">
-                    <button
-                        type="button"
-                        className="delete"
-                        aria-label="Dismiss error"
-                        onClick={() => setActionError(null)}
-                    />
-
-                    <strong>Execution action failed.</strong>
-
-                    <p>{actionError}</p>
-                </div>
-            )}
-
-            {/* =============================================================
                 Execution Status Filters
             ============================================================= */}
 
@@ -825,13 +910,13 @@ export default function ScheduledJobExecutionsManagementTab({
                 </label>
 
                 <div className="buttons are-small">
-                    {filters.map((filter) => (
+                    {EXECUTION_FILTERS.map((filter) => (
                         <button
                             key={filter.value}
                             type="button"
                             className={`button ${statusFilter === filter.value
-                                ? "is-link"
-                                : "is-light"
+                                    ? "is-link"
+                                    : "is-light"
                                 }`}
                             disabled={executionsLoading}
                             aria-pressed={statusFilter === filter.value}
@@ -854,17 +939,24 @@ export default function ScheduledJobExecutionsManagementTab({
             ============================================================= */}
 
             {executionsLoading && (
-                <p className="has-text-grey mt-3">
+                <p
+                    className="has-text-grey mt-3"
+                    role="status"
+                    aria-live="polite"
+                >
                     Loading execution history...
                 </p>
             )}
 
             {/* =============================================================
-                Error
+                Data Loading Error
             ============================================================= */}
 
             {executionsError && (
-                <div className="notification is-danger is-light mt-3">
+                <div
+                    className="notification is-danger is-light mt-3"
+                    role="alert"
+                >
                     <strong>
                         Failed to retrieve execution history.
                     </strong>
@@ -911,11 +1003,11 @@ export default function ScheduledJobExecutionsManagementTab({
                         <table className="table is-fullwidth is-striped is-hoverable">
                             <thead>
                                 <tr>
-                                    <th>Status</th>
-                                    <th>Job</th>
-                                    <th>Started</th>
-                                    <th>Duration</th>
-                                    <th>Actions</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Job</th>
+                                    <th scope="col">Started</th>
+                                    <th scope="col">Duration</th>
+                                    <th scope="col">Actions</th>
                                 </tr>
                             </thead>
 
